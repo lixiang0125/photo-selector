@@ -229,3 +229,45 @@ test("touch swipe advances a page without selecting a photo", async ({
   await expect(page.locator(".pager b")).toHaveText("2 / 3");
   await expect(page.locator(".selection span")).toHaveText("已标记 0 张");
 });
+
+test("slides along the gesture axis and springs back at both edges", async ({
+  page,
+}) => {
+  const grid = page.locator(".grid");
+  const frames = (x: number, y: number) =>
+    grid.evaluate(
+      (el, [deltaX, deltaY]) => {
+        el.dispatchEvent(
+          new WheelEvent("wheel", {
+            deltaX,
+            deltaY,
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+        return el
+          .firstElementChild!.getAnimations()
+          .map((a) =>
+            (a.effect as KeyframeEffect).getKeyframes().map((k) => k.transform),
+          );
+      },
+      [x, y],
+    );
+  expect(await frames(-90, 0)).toEqual([
+    ["translateX(0px)", "translateX(26px)", "translateX(0px)"],
+  ]);
+  expect(await frames(0, 90)).toContainEqual([
+    "translateY(100%)",
+    "translateY(0%)",
+  ]);
+  await expect(page.locator(".pager b")).toHaveText("2 / 3");
+  await page.keyboard.press("End");
+  await expect(grid.locator(".outgoing")).toHaveCount(0);
+  expect(await frames(0, 90)).toEqual([
+    ["translateY(0px)", "translateY(-26px)", "translateY(0px)"],
+  ]);
+  await expect(page.locator(".pager b")).toHaveText("3 / 3");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  expect(await frames(-90, 0)).toEqual([]);
+  await expect(page.locator(".pager b")).toHaveText("2 / 3");
+});

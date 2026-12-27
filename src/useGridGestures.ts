@@ -1,11 +1,54 @@
 import { useLayoutEffect, useRef } from "react";
 
+export type Axis = "X" | "Y";
+
+export function slideGrid(
+  grid: HTMLDivElement | null,
+  direction: number,
+  axis: Axis,
+  atEdge: boolean,
+) {
+  const sheet = grid?.firstElementChild;
+  if (!grid || !sheet) return;
+  grid.querySelector(".outgoing")?.remove();
+  sheet.getAnimations().forEach((animation) => animation.cancel());
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+  if (atEdge) {
+    const shift = (px: number) => ({
+      transform: `translate${axis}(${-direction * px}px)`,
+    });
+    sheet.animate(
+      [
+        { ...shift(0), easing: "ease-out" },
+        { ...shift(26), offset: 0.32, easing: "cubic-bezier(.35,0,.2,1.2)" },
+        shift(0),
+      ],
+      { duration: 270 },
+    );
+    return;
+  }
+
+  // Retain the visible thumbnails while React replaces the contents of the live sheet.
+  const previous = sheet.cloneNode(true) as HTMLElement;
+  previous.inert = true;
+  previous.classList.add("outgoing");
+  grid.append(previous);
+  const offset = (n: number) => ({
+    transform: `translate${axis}(${n * 100}%)`,
+  });
+  const timing = { duration: 190, easing: "cubic-bezier(.22,.72,.25,1)" };
+  sheet.animate([offset(direction), offset(0)], timing);
+  const exit = previous.animate([offset(0), offset(-direction)], timing);
+  exit.onfinish = exit.oncancel = () => previous.remove();
+}
+
 const idleMs = 160;
 const threshold = 48;
 
 export function useGridGestures(
   active: boolean,
-  turn: (direction: number) => void,
+  turn: (direction: number, axis: Axis) => void,
 ) {
   const ref = useRef<HTMLDivElement>(null);
   const onTurn = useRef(turn);
@@ -23,8 +66,8 @@ export function useGridGestures(
     function wheel(e: WheelEvent) {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       e.preventDefault();
-      const delta =
-        Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      const horizontal = Math.abs(e.deltaX) > Math.abs(e.deltaY);
+      const delta = horizontal ? e.deltaX : e.deltaY;
       if (!delta) return;
       // A trackpad emits a sequence of decaying deltas after fingers lift.
       // Keep the latch across page renders and release on idle or a deliberate reversal.
@@ -45,7 +88,7 @@ export function useGridGestures(
       if (Math.abs(distance) < threshold) return;
       direction = Math.sign(distance);
       locked = true;
-      onTurn.current(direction);
+      onTurn.current(direction, horizontal ? "X" : "Y");
     }
 
     let start: { id: number; x: number; y: number } | undefined;
@@ -80,8 +123,10 @@ export function useGridGestures(
       const dx = start.x - e.clientX,
         dy = start.y - e.clientY;
       start = undefined;
-      const delta = Math.abs(dx) > Math.abs(dy) ? dx : dy;
-      if (Math.abs(delta) >= threshold) onTurn.current(Math.sign(delta));
+      const horizontal = Math.abs(dx) > Math.abs(dy);
+      const delta = horizontal ? dx : dy;
+      if (Math.abs(delta) >= threshold)
+        onTurn.current(Math.sign(delta), horizontal ? "X" : "Y");
     }
     function cancel() {
       start = undefined;

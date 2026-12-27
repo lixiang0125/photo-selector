@@ -166,6 +166,13 @@ small,
   overscroll-behavior: none;
   flex: 1;
   min-height: 0;
+  position: relative;
+  overflow: hidden;
+  background: #17181a;
+}
+.sheet {
+  position: absolute;
+  inset: 0;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   grid-template-rows: repeat(3, minmax(0, 1fr));

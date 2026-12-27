@@ -1,4 +1,4 @@
-import { useGridGestures } from "./useGridGestures";
+import { slideGrid, useGridGestures, type Axis } from "./useGridGestures";
 import { currentLanguage, selectLanguage, locales, t, type Key } from "./i18n";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -257,14 +257,18 @@ export default function App() {
       setHistory(history.slice(0, -1));
     }
   }
-  function turn(n: number) {
-    setPage(Math.min(pages - 1, Math.max(0, n)));
+  function turn(n: number, axis: Axis = "X") {
+    const next = Math.min(pages - 1, Math.max(0, n));
+    if (n === page) return;
+    slideGrid(gridRef.current, Math.sign(n - page), axis, next === page);
+    if (next === page) return;
+    setPage(next);
     focus.current = 0;
   }
   const gridRef = useGridGestures(
     !!all.length && !view && !panel && !busy && !drop,
-    (direction) => {
-      if (!lock.current) turn(page + direction);
+    (direction, axis) => {
+      if (!lock.current) turn(page + direction, axis);
     },
   );
   function step(n: number) {
@@ -442,53 +446,55 @@ export default function App() {
       </header>
       {album && all.length ? (
         <div className="grid" ref={gridRef}>
-          {current.map((p, i) =>
-            !p ? (
-              <div className="hole" key={i}>
-                <Check />
-              </div>
-            ) : (
-              <button
-                key={p.id}
-                className={"tile " + (marked.has(p.id) ? "marked" : "")}
-                title={p.name}
-                aria-pressed={marked.has(p.id)}
-                onMouseEnter={() => {
-                  focus.current = i;
-                }}
-                onFocus={() => {
-                  focus.current = i;
-                }}
-                onClick={(e) => {
-                  if (e.detail === 2) {
-                    if (!p.conflict) undo();
-                    setView(p);
-                  } else if (p.conflict) setMessage(t("conflictMark"));
-                  else change([p]);
-                }}
-              >
-                <Thumbnail src={url(p.id, size, opts.cache)} />
-                <kbd>{i + 1}</kbd>
-                {marked.has(p.id) && (
-                  <span className="badge">
-                    <Check />
-                  </span>
-                )}
-                {(opts.info || !p.paired) && (
-                  <div className="caption">
-                    <span>{opts.info && basename(p.name)}</span>
-                    <small>
-                      {p.conflict
-                        ? t("conflict")
-                        : p.paired
-                          ? t("raw")
-                          : t("single")}
-                    </small>
-                  </div>
-                )}
-              </button>
-            ),
-          )}
+          <div className="sheet">
+            {current.map((p, i) =>
+              !p ? (
+                <div className="hole" key={i}>
+                  <Check />
+                </div>
+              ) : (
+                <button
+                  key={p.id}
+                  className={"tile " + (marked.has(p.id) ? "marked" : "")}
+                  title={p.name}
+                  aria-pressed={marked.has(p.id)}
+                  onMouseEnter={() => {
+                    focus.current = i;
+                  }}
+                  onFocus={() => {
+                    focus.current = i;
+                  }}
+                  onClick={(e) => {
+                    if (e.detail === 2) {
+                      if (!p.conflict) undo();
+                      setView(p);
+                    } else if (p.conflict) setMessage(t("conflictMark"));
+                    else change([p]);
+                  }}
+                >
+                  <Thumbnail src={url(p.id, size, opts.cache)} />
+                  <kbd>{i + 1}</kbd>
+                  {marked.has(p.id) && (
+                    <span className="badge">
+                      <Check />
+                    </span>
+                  )}
+                  {(opts.info || !p.paired) && (
+                    <div className="caption">
+                      <span>{opts.info && basename(p.name)}</span>
+                      <small>
+                        {p.conflict
+                          ? t("conflict")
+                          : p.paired
+                            ? t("raw")
+                            : t("single")}
+                      </small>
+                    </div>
+                  )}
+                </button>
+              ),
+            )}
+          </div>
         </div>
       ) : (
         <section className="welcome">
