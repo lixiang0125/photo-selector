@@ -75,7 +75,7 @@ export default function App() {
   const [gone, setGone] = useState(new Set<string>());
   const [review, setReview] = useState<Photo[] | null>(null);
   const [page, setPage] = useState(0);
-  const [focus, setFocus] = useState(0);
+  const focus = useRef(0);
   const [view, setView] = useState<Photo>();
   const [panel, setPanel] = useState<Panel>(null);
   const [busy, setBusy] = useState("");
@@ -102,8 +102,14 @@ export default function App() {
   );
   const bytes = chosen.reduce((n, p) => n + p.bytes, 0);
   const files = chosen.length + chosen.filter((p) => p.paired).length;
-  const singles = all.filter((p) => !p.paired && !p.conflict).length;
-  const viewerList = review?.filter((p) => !gone.has(p.id)) ?? all;
+  const singles = useMemo(
+    () => all.filter((p) => !p.paired && !p.conflict).length,
+    [all],
+  );
+  const viewerList = useMemo(
+    () => review?.filter((p) => !gone.has(p.id)) ?? all,
+    [review, gone, all],
+  );
   const at = view ? viewerList.indexOf(view) : -1;
   const fail = (e: unknown) => {
     setError(String(e));
@@ -134,6 +140,7 @@ export default function App() {
       const state: Saved = saved ? JSON.parse(saved) : { ids: [], page: 0 };
       const ids = new Set(state.ids);
       const pos = data.photos.findIndex((p) => p.id === state.anchor);
+      focus.current = 0;
       setAlbum(data);
       setMarked(
         new Set(
@@ -146,7 +153,7 @@ export default function App() {
       setGone(new Set());
       setHistory([]);
       setView(undefined);
-      setFocus(0);
+      focus.current = 0;
       setPage(
         pos >= 0
           ? Math.floor(pos / 9)
@@ -218,6 +225,7 @@ export default function App() {
     return () => clearTimeout(t);
   }, [message]);
   function change(photos: (Photo | null)[], value?: boolean) {
+    if (!photos.some((p) => p && !p.conflict)) return;
     const next = new Set(marked);
     for (const p of photos) {
       if (!p || p.conflict) continue;
@@ -235,7 +243,7 @@ export default function App() {
   }
   function turn(n: number) {
     setPage(Math.min(pages - 1, Math.max(0, n)));
-    setFocus(0);
+    focus.current = 0;
   }
   function step(n: number) {
     const p = viewerList[at + n];
@@ -243,7 +251,7 @@ export default function App() {
       setView(p);
       const i = slots.indexOf(p);
       setPage(Math.floor(i / 9));
-      setFocus(i % 9);
+      focus.current = i % 9;
     }
   }
   async function submit() {
@@ -303,14 +311,18 @@ export default function App() {
       if (lock.current || panel || e.altKey) return;
       const k = e.key.toLowerCase(),
         mod = e.ctrlKey || e.metaKey;
-      if (e.repeat && !["arrowleft", "arrowright"].includes(k)) return;
+      if (e.repeat && !["arrowleft", "arrowright"].includes(k)) {
+        if (k === " ") e.preventDefault();
+        return;
+      }
       if (mod && k === "o") void load();
       else if (k === "f" && !mod) full();
       else if (k === "?") setPanel("help");
       else if (!album) return;
       else if (mod && k === "z") undo();
       else if (k === "delete" || k === "backspace") {
-        if (chosen.length) setPanel("confirm");
+        if (album.errors.length) setPanel("stats");
+        else if (chosen.length) setPanel("confirm");
       } else if (k === "arrowleft" || k === "arrowright") {
         const n = k === "arrowleft" ? -1 : 1;
         if (view) step(n);
@@ -322,10 +334,10 @@ export default function App() {
       } else if (mod && k === "a") change(current, true);
       else if (mod && k === "d") change(current, false);
       else if (/^[1-9]$/.test(k) && !mod) {
-        setFocus(+k - 1);
+        focus.current = +k - 1;
         change([current[+k - 1]]);
       } else if (k === " ")
-        setView(current[focus] ?? current.find(Boolean) ?? undefined);
+        setView(current[focus.current] ?? current.find(Boolean) ?? undefined);
       else if (k === "home" || k === "end") turn(k === "home" ? 0 : pages - 1);
       else if (k === "i" && !mod) option("info");
       else if (k === "escape" && review) switchReview();
@@ -424,8 +436,12 @@ export default function App() {
                 className={"tile " + (marked.has(p.id) ? "marked" : "")}
                 title={p.name}
                 aria-pressed={marked.has(p.id)}
-                onMouseEnter={() => setFocus(i)}
-                onFocus={() => setFocus(i)}
+                onMouseEnter={() => {
+                  focus.current = i;
+                }}
+                onFocus={() => {
+                  focus.current = i;
+                }}
                 onClick={(e) => {
                   if (e.detail === 2) {
                     if (!p.conflict) undo();
@@ -512,7 +528,7 @@ export default function App() {
           <div className="end">
             <button
               className={safe ? "primary" : "danger"}
-              disabled={!chosen.length}
+              disabled={!chosen.length || !!album.errors.length}
               onClick={() => setPanel("confirm")}
             >
               {safe ? <FolderInput /> : <Trash2 />}

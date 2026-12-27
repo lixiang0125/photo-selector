@@ -18,7 +18,7 @@ fn main() {
             format: PixelFormat::RGB,
         };
         for (y, row) in img.pixels.chunks_exact_mut(w * 3).enumerate() {
-            for (x, pixel) in row.chunks_exact_mut(3).enumerate() {
+            for (x, pixel) in row.as_chunks_mut::<3>().0.iter_mut().enumerate() {
                 let tint = if x % 512 < 8 || y % 512 < 8 { 42 } else { 0 };
                 pixel.copy_from_slice(&[
                     (x * 160 / w) as u8 + 24 + tint,

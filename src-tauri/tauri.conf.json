@@ -13,12 +13,14 @@
     "windows": [
       {
         "title": "Photo Selector",
-        "minWidth": 840, "minHeight": 560, "width": 1280,
+        "minWidth": 840,
+        "minHeight": 560,
+        "width": 1280,
         "height": 850
       }
     ],
     "security": {
-      "csp": null
+      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; img-src 'self' photo: http://photo.localhost https://photo.localhost; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'"
     }
   },
   "bundle": {

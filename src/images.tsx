@@ -31,8 +31,10 @@ function pump() {
     active++;
     const img = new Image();
     img.decoding = "async";
+    img.draggable = false;
     const ready = new Promise<void>((resolve) => {
-      img.onload = img.onerror = () => {
+      img.onload = img.onerror = async () => {
+        if (img.naturalWidth) await img.decode().catch(() => {});
         resolve();
         active--;
         pump();
