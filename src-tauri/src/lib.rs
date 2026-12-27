@@ -78,7 +78,7 @@ async fn process(app: AppHandle, ids: Vec<String>, review: bool) -> Result<actio
         let album = state.catalog.read().unwrap().clone();
         let report = actions::execute(&album, ids, review, &database(&app)?)?;
         for id in &report.done {
-            for size in [640, 960, 1280] {
+            for size in [640, 960, 1248] {
                 let _ = std::fs::remove_file(cache_dir(&app).join(format!("{id}-{size}.jpg")));
             }
         }
@@ -93,6 +93,12 @@ async fn clear_cache(app: AppHandle) -> Result<()> {
     tauri::async_runtime::spawn_blocking(move || preview::trim(&cache_dir(&app), 0))
         .await
         .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn startup_folder() -> Option<PathBuf> {
+    let path = PathBuf::from(std::env::args_os().nth(1)?);
+    (path.is_absolute() && path.is_dir()).then_some(path)
 }
 
 pub fn run() {
@@ -121,7 +127,7 @@ pub fn run() {
                         "0" => 0,
                         "640" => 640,
                         "960" => 960,
-                        "1280" => 1280,
+                        "1248" => 1248,
                         _ => return Err("尺寸无效".into()),
                     };
                     let photo = app
@@ -151,6 +157,7 @@ pub fn run() {
             });
         })
         .invoke_handler(tauri::generate_handler![
+            startup_folder,
             open_folder,
             process,
             session,

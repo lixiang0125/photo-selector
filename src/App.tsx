@@ -56,7 +56,7 @@ const initialRecent: string[] = JSON.parse(
 const pageSize = 9;
 function edge() {
   const w = ((innerWidth - 36) / 3) * devicePixelRatio;
-  return w <= 640 ? 640 : w <= 960 ? 960 : 1280;
+  return w <= 640 ? 640 : w <= 960 ? 960 : 1248;
 }
 let write = Promise.resolve();
 export default function App() {
@@ -180,7 +180,16 @@ export default function App() {
     };
   }, [recent, opts.recursive]);
   useEffect(() => {
-    if (initialRecent[0]) void load(initialRecent[0]);
+    let live = true;
+    void invoke<string | null>("startup_folder")
+      .then((path) => {
+        const root = path || initialRecent[0];
+        if (live && root) void load(root);
+      })
+      .catch(fail);
+    return () => {
+      live = false;
+    };
   }, []);
   useEffect(() => {
     if (!album) return;

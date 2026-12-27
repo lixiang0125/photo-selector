@@ -123,3 +123,37 @@ mod tests {
         assert!(thumbnail(b"bad jpeg", 720).is_err());
     }
 }
+
+#[cfg(test)]
+mod large_tests {
+    use super::*;
+    #[test]
+    fn landscape_portrait_and_exif_at_66mp() {
+        for (w, h) in [(9984, 6656), (6656, 9984)] {
+            let img = Image {
+                pixels: vec![97; w * h],
+                width: w,
+                height: h,
+                pitch: w,
+                format: PixelFormat::GRAY,
+            };
+            let data = turbojpeg::compress(img.as_deref(), 90, Subsamp::Gray).unwrap();
+            let mut jpg = data.to_vec();
+            let app1=b"\xff\xe1\x00\x22Exif\0\0II\x2a\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0";
+            jpg.splice(2..2, app1.iter().copied());
+            let small = thumbnail(&jpg, 1248).unwrap();
+            let header = turbojpeg::read_header(&small).unwrap();
+            assert_eq!((header.width, header.height), (w / 8, h / 8));
+            let tags = exif::Reader::new()
+                .read_from_container(&mut Cursor::new(small))
+                .unwrap();
+            assert_eq!(
+                tags.get_field(exif::Tag::Orientation, exif::In::PRIMARY)
+                    .unwrap()
+                    .value
+                    .get_uint(0),
+                Some(6)
+            );
+        }
+    }
+}
