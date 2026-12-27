@@ -1,0 +1,52 @@
+// Loaded exclusively by the integration test example on the disposable runner.
+(async () => {
+  const report = (payload) =>
+    window.__TAURI_INTERNALS__.invoke("plugin:event|emit", {
+      event: "smoke",
+      payload,
+    });
+  const wait = async (stage, check) => {
+    for (let i = 0; i < 300; i++) {
+      if (check()) return;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    throw new Error(stage + " · " + document.body.innerText.slice(0, 800));
+  };
+  const key = async (key) => {
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 120));
+  };
+  const $ = (selector) => document.querySelector(selector);
+  try {
+    await wait(
+      "grid",
+      () => document.querySelectorAll(".frame img").length === 9,
+    );
+    const dims = [...document.querySelectorAll(".frame img")]
+      .slice(0, 3)
+      .map((i) => [i.naturalWidth, i.naturalHeight].join("x"))
+      .join();
+    if (dims !== "1248x832,832x1248,832x1248") throw Error(dims);
+    await key("2");
+    await key(" ");
+    await wait("full image", () => $(".pane img")?.naturalHeight === 9984);
+    $(".viewer header button:nth-last-child(2)").click();
+    await wait("zoom", () => $(".pane.zoom"));
+    await key("Escape");
+    await key("ArrowRight");
+    await wait("second page", () => $(".tile")?.title === "DSC00010.JPG");
+    await key("1");
+    await key("Delete");
+    await wait(
+      "confirmation",
+      () => document.querySelectorAll("dialog label b")[1]?.textContent === "2",
+    );
+    $("dialog .actions .danger").click();
+    await wait("recycling", () => $(".hole"));
+    await report("passed");
+  } catch (e) {
+    await report(String(e));
+  }
+})();

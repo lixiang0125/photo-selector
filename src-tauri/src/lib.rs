@@ -106,7 +106,7 @@ fn startup_folder() -> Option<PathBuf> {
     (path.is_absolute() && path.is_dir()).then_some(path)
 }
 
-pub fn run() {
+pub fn builder() -> tauri::Builder<tauri::Wry> {
     tauri::Builder::default()
         .manage(Library::default())
         .plugin(tauri_plugin_dialog::init())
@@ -169,6 +169,9 @@ pub fn run() {
             session,
             clear_cache
         ])
+}
+pub fn run() {
+    builder()
         .run(tauri::generate_context!())
         .unwrap_or_else(|e| panic!("{} · {e}", i18n::t("startup")));
 }
