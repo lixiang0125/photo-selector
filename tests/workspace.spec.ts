@@ -28,6 +28,19 @@ test("keyboard review, mixed orientations, confirmation, stable paging and resto
                 conflict: false,
               })),
             };
+          case "photo_metadata":
+            return args.id === "1"
+              ? {
+                  camera: "Example Camera",
+                  lens: "24-70mm F2.8",
+                  focal: 50,
+                  equivalent: 75,
+                  iso: 800,
+                  aperture: 2.8,
+                  seconds: 1 / 500,
+                  bias: -1 / 3,
+                }
+              : {};
           case "session":
             return args.data
               ? localStorage.setItem("saved", args.data)
@@ -72,7 +85,29 @@ test("keyboard review, mixed orientations, confirmation, stable paging and resto
   await expect(page.locator(".tile")).toHaveCount(2);
   await page.locator(".tile").first().dblclick();
   await expect(page.locator(".viewer")).toBeVisible();
+  const exif = page.locator(".exif");
+  for (const text of [
+    "Example Camera",
+    "24-70mm F2.8",
+    "50 mm · 等效 75 mm",
+    "ISO 800",
+    "ƒ/2.8",
+    "1/500 s",
+    "-0.33 EV",
+    "400 × 600",
+  ])
+    await expect(exif).toContainText(text);
+  await press("i");
+  await expect(exif).toHaveCount(0);
+  await press("ArrowRight");
+  await expect(exif).toHaveCount(0);
+  await press("i");
+  await expect(exif).toContainText("600 × 400");
+  await expect(exif).toContainText("无拍摄参数");
+  await expect(exif).not.toContainText("Example Camera");
+  await press("ArrowLeft");
   await page.getByText("100%").click();
+  await expect(exif).toContainText("ISO 800");
   await expect(page.locator(".pane")).toHaveClass(/zoom/);
   await press("Escape");
   await press("Delete");

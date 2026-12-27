@@ -1,6 +1,14 @@
+import ExifPanel from "./ExifPanel";
 import { t } from "./i18n";
 import { useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Maximize, ZoomIn, X } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Info,
+  Maximize,
+  ZoomIn,
+  X,
+} from "lucide-react";
 import { Photo, url } from "./images";
 
 export default function Viewer({
@@ -11,6 +19,8 @@ export default function Viewer({
   toggle,
   atEnd,
   atStart,
+  showExif,
+  toggleExif,
 }: {
   photo: Photo;
   close: () => void;
@@ -19,10 +29,13 @@ export default function Viewer({
   toggle: () => void;
   atEnd: boolean;
   atStart: boolean;
+  showExif: boolean;
+  toggleExif: () => void;
 }) {
   const [zoom, setZoom] = useState(false);
   const [bad, setBad] = useState(false);
-  const [loaded, setLoaded] = useState(false);
+  const [dimensions, setDimensions] = useState<[number, number]>();
+  const loaded = !!dimensions;
   const pane = useRef<HTMLDivElement>(null);
   const drag = useRef<number[]>([]);
   function magnify(x = 0.5, y = 0.5) {
@@ -44,6 +57,15 @@ export default function Viewer({
         </button>
         <strong>{photo.name}</strong>
         <div className="grow" />
+        <button
+          aria-pressed={showExif}
+          title={t("exifTip")}
+          onClick={toggleExif}
+          className={showExif ? "lit" : ""}
+        >
+          <Info />
+          {t("exif")}
+        </button>
         <button onClick={() => magnify()} disabled={!loaded}>
           {zoom ? <Maximize /> : <ZoomIn />}
           {zoom ? t("fit") : t("actual")}
@@ -91,7 +113,12 @@ export default function Viewer({
           <img
             src={url(photo.id, 0, false)}
             draggable={false}
-            onLoad={() => setLoaded(true)}
+            onLoad={(e) =>
+              setDimensions([
+                e.currentTarget.naturalWidth,
+                e.currentTarget.naturalHeight,
+              ])
+            }
             onError={() => setBad(true)}
             alt={photo.name}
             style={
@@ -103,6 +130,7 @@ export default function Viewer({
         )}
         {!loaded && !bad && <span className="loading">{t("loading")}</span>}
       </div>
+      {showExif && <ExifPanel id={photo.id} dimensions={dimensions} />}
       <button className="prev" disabled={atStart} onClick={() => step(-1)}>
         <ChevronLeft />
       </button>

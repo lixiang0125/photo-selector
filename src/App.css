@@ -502,3 +502,66 @@ select {
   border-radius: 6px;
   padding: 4px 8px;
 }
+
+.exif {
+  position: absolute;
+  right: 16px;
+  top: 74px;
+  width: clamp(266px, 23vw, 318px);
+  max-height: calc(50% - 88px);
+  overflow: auto;
+  scrollbar-width: thin;
+  background: rgba(15, 16, 18, 0.86);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow:
+    0 4px 24px #0003,
+    inset 0 0 0 1px #ffffff1f;
+  border-radius: 12px;
+  padding: 14px 16px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.exif dl {
+  margin: 0;
+  display: grid;
+  gap: 7px;
+}
+.exif dl div,
+.exposure {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.exif dt,
+.exif small {
+  color: #b9bcc1;
+  flex: none;
+}
+.exif dd {
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+  color: #f3f4f6;
+}
+.exif small {
+  display: block;
+  margin-top: 6px;
+}
+.exposure {
+  padding-bottom: 11px;
+  margin-bottom: 11px;
+  border-bottom: 1px solid #ffffff24;
+  font-size: 14px;
+  letter-spacing: 0.1px;
+}
+.exposure b {
+  font-weight: 550;
+}
+@media (max-height: 700px) {
+  .exif {
+    right: 68px;
+    max-height: calc(100% - 94px);
+  }
+}

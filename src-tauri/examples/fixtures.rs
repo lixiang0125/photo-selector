@@ -29,6 +29,9 @@ fn main() {
         }
         let data = turbojpeg::compress(img.as_deref(), 94, Subsamp::Sub2x2).unwrap();
         let mut jpg = data.to_vec();
+        if i == 1 {
+            jpg.splice(2..2, include!("../../tests/sample-exif.rs"));
+        }
         if i == 2 {
             let app1=b"\xff\xe1\x00\x22Exif\0\0II\x2a\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0";
             jpg.splice(2..2, app1.iter().copied());

@@ -32,6 +32,15 @@
     await key("2");
     await key(" ");
     await wait("full image", () => $(".pane img")?.naturalHeight === 9984);
+    await wait("EXIF", () =>
+      [
+        "6656 × 9984",
+        "ISO 800",
+        "Example Camera",
+        "1/500 s",
+        "24-70mm F2.8",
+      ].every((text) => $(".exif")?.innerText.includes(text)),
+    );
     $(".viewer header button:nth-last-child(2)").click();
     await wait("zoom", () => $(".pane.zoom"));
     await key("Escape");

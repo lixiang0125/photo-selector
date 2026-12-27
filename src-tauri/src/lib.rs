@@ -5,7 +5,22 @@ fn set_language(language: String) {
 }
 mod actions;
 mod catalog;
+mod metadata;
 mod preview;
+#[tauri::command]
+async fn photo_metadata(app: AppHandle, id: String) -> Result<metadata::Metadata> {
+    let file = app
+        .state::<Library>()
+        .catalog
+        .read()
+        .unwrap()
+        .get(&id)?
+        .jpg
+        .clone();
+    tauri::async_runtime::spawn_blocking(move || metadata::read(&file))
+        .await
+        .map_err(|e| e.to_string())?
+}
 
 use catalog::{Catalog, Result};
 use rusqlite::Connection;
@@ -162,6 +177,7 @@ pub fn builder() -> tauri::Builder<tauri::Wry> {
             });
         })
         .invoke_handler(tauri::generate_handler![
+            photo_metadata,
             set_language,
             startup_folder,
             open_folder,
