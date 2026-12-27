@@ -128,7 +128,6 @@ strong,
 .count,
 .muted,
 small,
-.guide,
 .hole {
   color: var(--muted);
   font-size: 12px;
@@ -334,7 +333,8 @@ button.danger:hover:not(:disabled) {
   margin-bottom: 22px;
 }
 h1 {
-  font-size: 25px;
+  font-size: 21px;
+  margin-bottom: 22px;
   letter-spacing: 0.3px;
   font-weight: 600;
 }
@@ -365,14 +365,6 @@ p {
 }
 .welcome .muted {
   margin-top: 10px;
-}
-.guide {
-  justify-content: center;
-  gap: 9px;
-  height: 48px;
-}
-.guide kbd {
-  margin-left: 18px;
 }
 dialog {
   background: #202125;

@@ -54,7 +54,7 @@ test("keyboard review, mixed orientations, confirmation, stable paging and resto
     });
   });
   await page.goto("/");
-  await page.getByText("选择文件夹").click();
+  await page.getByText("打开文件夹").click();
   await expect(page.locator(".frame img")).toHaveCount(9);
   await expect(page.locator(".frame img").first()).toHaveCSS(
     "object-fit",

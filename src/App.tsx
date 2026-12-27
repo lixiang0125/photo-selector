@@ -34,14 +34,14 @@ const format = (n: number) =>
     ? (n / 1073741824).toFixed(2) + " GB"
     : (n / 1048576).toFixed(1) + " MB";
 const shortcuts = [
-  ["1 – 9", "切换对应照片的废片标记"],
+  ["1 – 9", "标记废片"],
   ["← / →", "翻页 · 大图模式逐张切换"],
-  ["Space", "查看当前照片或退出大图"],
-  ["X", "大图中标记或取消标记"],
+  ["Space", "查看大图"],
+  ["X", "大图标记"],
   ["⌘ / Ctrl + A · D", "全选 · 取消当前页"],
-  ["⌘ / Ctrl + Z", "撤销上一次标记"],
+  ["⌘ / Ctrl + Z", "撤销标记"],
   ["⌘ / Ctrl + O", "打开文件夹"],
-  ["Delete / ⌫", "复核并确认处理"],
+  ["Delete / ⌫", "打开确认框"],
   ["Home / End", "首页 · 末页"],
   ["I · F", "照片信息 · 全屏"],
   ["Esc", "关闭弹窗或退出预览"],
@@ -132,7 +132,7 @@ export default function App() {
           title: "打开照片文件夹",
         }));
       if (!root) return;
-      setBusy("正在配对 JPG 与 ARW…");
+      setBusy("正在扫描…");
       setPanel(null);
       await write;
       const saved = await invoke<string | null>("session", { root });
@@ -351,7 +351,7 @@ export default function App() {
     <main>
       <header>
         <div className="brand">
-          <Aperture /> {!album && "Photo Selector"}
+          <Aperture />
         </div>
         {album && (
           <>
@@ -408,7 +408,7 @@ export default function App() {
             </button>
           </>
         )}
-        {recent.length > 0 && (
+        {album && recent.length > 0 && (
           <button title="最近打开" onClick={() => setPanel("recent")}>
             <Clock3 />
           </button>
@@ -428,7 +428,7 @@ export default function App() {
           {current.map((p, i) =>
             !p ? (
               <div className="hole" key={i}>
-                <Check /> 已移出
+                <Check />
               </div>
             ) : (
               <button
@@ -446,7 +446,7 @@ export default function App() {
                   if (e.detail === 2) {
                     if (!p.conflict) undo();
                     setView(p);
-                  } else if (p.conflict) setMessage("同名文件冲突，已禁止标记");
+                  } else if (p.conflict) setMessage("同名冲突，无法标记");
                   else change([p]);
                 }}
               >
@@ -461,11 +461,7 @@ export default function App() {
                   <div className="caption">
                     <span>{opts.info && basename(p.name)}</span>
                     <small>
-                      {p.conflict
-                        ? "配对冲突"
-                        : p.paired
-                          ? "RAW + JPG"
-                          : "仅 JPG"}
+                      {p.conflict ? "配对冲突" : p.paired ? "RAW" : "仅 JPG"}
                     </small>
                   </div>
                 )}
@@ -476,15 +472,11 @@ export default function App() {
       ) : (
         <section className="welcome">
           <img src="/stack.svg" alt="" />
-          <h1>{album ? "当前目录没有可筛选的 JPG" : "打开照片文件夹"}</h1>
-          <p>
-            {album
-              ? "仅 RAW " + album.orphan + " 张 · 可在设置中开启子目录扫描"
-              : "拖入文件夹，自动配对同名的 JPG 和索尼 ARW"}
-          </p>
+          <h1>{album ? "没有可预览的照片" : "拖入文件夹"}</h1>
+          {album && album.orphan > 0 && <p>仅 RAW · {album.orphan} 张</p>}
           <button className="primary" onClick={() => void load()}>
             <FolderOpen />
-            选择文件夹
+            打开文件夹
             <kbd>{navigator.platform.includes("Mac") ? "⌘" : "Ctrl"} O</kbd>
           </button>
           {recent.length > 0 && (
@@ -536,11 +528,7 @@ export default function App() {
             </button>
           </div>
         </footer>
-      ) : (
-        <footer className="guide">
-          <kbd>1 – 9</kbd>标记废片<kbd>← →</kbd>翻页<kbd>Space</kbd>查看大图
-        </footer>
-      )}
+      ) : null}
       {view && (
         <Viewer
           key={view.id}
@@ -610,7 +598,7 @@ export default function App() {
                 />
               </label>
               <label>
-                显示文件名与配对信息
+                照片信息
                 <input
                   type="checkbox"
                   checked={opts.info}
@@ -618,7 +606,7 @@ export default function App() {
                 />
               </label>
               <label>
-                缓存预览到磁盘
+                磁盘缓存
                 <input
                   type="checkbox"
                   checked={opts.cache}
@@ -626,7 +614,7 @@ export default function App() {
                 />
               </label>
               <label>
-                预览缓存 · 启动时清理至 2 GB
+                预览缓存
                 <button
                   onClick={() =>
                     void invoke("clear_cache")
@@ -641,16 +629,14 @@ export default function App() {
                 </button>
               </label>
               <label>
-                改为移入「废片待复核」
+                移入「废片待复核」
                 <input
                   type="checkbox"
                   checked={safe}
                   onChange={() => setSafe(!safe)}
                 />
               </label>
-              <p>
-                开启后将文件成对移入原目录下的子文件夹，适合无法使用回收站的存储卡。仅本次运行生效。
-              </p>
+              <p>仅本次运行，移到原目录的子文件夹。</p>
             </>
           )}
           {panel === "stats" && album && (
@@ -694,10 +680,9 @@ export default function App() {
                 将 {chosen.length} 张照片移入{safe ? "待复核目录" : "回收站"}？
               </h2>
               <p>
-                包含所有页面的标记。
                 {safe
-                  ? "文件将移到各自目录下的「废片待复核」。"
-                  : "同名 ARW 会一并移入系统回收站。无法回收时将停止操作。"}
+                  ? "所有页 · 移到各自的「废片待复核」子目录。"
+                  : "包含所有页的标记及同名 RAW。"}
               </p>
               <label>
                 JPG<b>{chosen.length}</b>
@@ -734,7 +719,7 @@ export default function App() {
           ) : (
             <>
               <FolderOpen />
-              松开以打开照片文件夹
+              松开以打开
             </>
           )}
         </div>
