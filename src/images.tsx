@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { useLayoutEffect, useRef, useState } from "react";
 export type Photo = {
@@ -93,7 +94,7 @@ export function Thumbnail({ src }: { src: string }) {
   return (
     <>
       <div className="frame" ref={ref} />
-      {bad === src && <span>预览失败 · 请检查 JPG</span>}
+      {bad === src && <span>{t("previewError")}</span>}
     </>
   );
 }

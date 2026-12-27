@@ -66,3 +66,7 @@ cargo run --release --example fixtures -- ./sample-roll
 ## License
 
 [MIT](LICENSE)
+
+## 本地化
+
+界面与 Rust 的应用提示共用根目录 [locale](locale) 下的 JSON。默认简体中文，设置中可切换英文并记住选择。新增语言时复制 `zh-CN.json` 为对应语言代码的 JSON，修改 `selfName` 和译文，保留键名、占位符和磁盘目录标识 `reviewFolder`。重新构建后语言列表会自动发现新文件。运行 `cargo test --manifest-path src-tauri/Cargo.toml` 校验翻译。操作系统对话框和底层错误遵循系统语言。

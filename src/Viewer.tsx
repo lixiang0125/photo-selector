@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Maximize, ZoomIn, X } from "lucide-react";
 import { Photo, url } from "./images";
@@ -38,21 +39,21 @@ export default function Viewer({
   return (
     <div className="viewer">
       <header>
-        <button onClick={close} title="退出大图 (Esc)">
+        <button onClick={close} title={t("viewerExit")}>
           <X />
         </button>
         <strong>{photo.name}</strong>
         <div className="grow" />
         <button onClick={() => magnify()} disabled={!loaded}>
           {zoom ? <Maximize /> : <ZoomIn />}
-          {zoom ? "适应窗口" : "100%"}
+          {zoom ? t("fit") : t("actual")}
         </button>
         <button
           className={marked ? "danger" : "plain"}
           disabled={photo.conflict}
           onClick={toggle}
         >
-          {marked ? "取消标记" : "标记废片"} <kbd>X</kbd>
+          {marked ? t("unmark") : t("mark")} <kbd>{t("key3")}</kbd>
         </button>
       </header>
       <div
@@ -85,7 +86,7 @@ export default function Viewer({
         }}
       >
         {bad ? (
-          "原图读取失败"
+          t("readError")
         ) : (
           <img
             src={url(photo.id, 0, false)}
@@ -100,7 +101,7 @@ export default function Viewer({
             }
           />
         )}
-        {!loaded && !bad && <span className="loading">正在读取原图…</span>}
+        {!loaded && !bad && <span className="loading">{t("loading")}</span>}
       </div>
       <button className="prev" disabled={atStart} onClick={() => step(-1)}>
         <ChevronLeft />

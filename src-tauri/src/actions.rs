@@ -10,7 +10,7 @@ use std::{
 #[cfg(target_os = "macos")]
 fn move_file(from: &Path, to: &Path) -> Result<()> {
     use objc2_foundation::{NSFileManager, NSURL};
-    let url = |path: &Path| NSURL::from_file_path(path).ok_or("路径无效");
+    let url = |path: &Path| NSURL::from_file_path(path).ok_or(crate::i18n::t("invalidPath"));
     NSFileManager::defaultManager()
         .moveItemAtURL_toURL_error(&*url(from)?, &*url(to)?)
         .map_err(|e| e.to_string())
@@ -41,14 +41,14 @@ type Undo = Box<dyn FnOnce() -> Result<()>>;
 #[cfg(target_os = "macos")]
 fn recycle(path: &Path) -> Result<Undo> {
     use objc2_foundation::{NSFileManager, NSURL};
-    let url = NSURL::from_file_path(path).ok_or("无效路径")?;
+    let url = NSURL::from_file_path(path).ok_or(crate::i18n::t("invalidPath"))?;
     let mut dest = None;
     let manager = NSFileManager::defaultManager();
     manager
         .trashItemAtURL_resultingItemURL_error(&url, Some(&mut dest))
         .map_err(|e| e.to_string())?;
     Ok(Box::new(move || {
-        let source = dest.ok_or("系统未提供废纸篓路径")?;
+        let source = dest.ok_or(crate::i18n::t("missingTrashPath"))?;
         manager
             .moveItemAtURL_toURL_error(&source, &url)
             .map_err(|e| e.to_string())
@@ -70,7 +70,7 @@ fn recycle(path: &Path) -> Result<Undo> {
             .filter(|x| x.original_path() == path && x.time_deleted >= start)
             .collect();
         if matches.len() != 1 || path.exists() {
-            return Err("无法唯一确认回收站文件".into());
+            return Err(crate::i18n::t("unknownTrash").into());
         }
         trash::os_limited::restore_all(matches).map_err(|e| e.to_string())
     }))
@@ -113,7 +113,7 @@ fn local_volume(path: &Path) -> bool {
 fn target(path: &Path) -> PathBuf {
     path.parent()
         .unwrap()
-        .join("废片待复核")
+        .join(crate::i18n::review_folder())
         .join(path.file_name().unwrap())
 }
 
@@ -122,7 +122,7 @@ fn apply(p: &Photo, review: bool) -> Result<()> {
     for f in std::iter::once(&p.jpg).chain(&p.raw) {
         let result = (|| {
             if File::read(&f.path)? != *f {
-                return Err("文件已变化".into());
+                return Err(crate::i18n::t("changed").into());
             }
             if !review {
                 return recycle(&f.path);
@@ -134,7 +134,7 @@ fn apply(p: &Photo, review: bool) -> Result<()> {
                 fs::create_dir(dir).map_err(|e| e.to_string())?
             }
             if !dir.symlink_metadata().is_ok_and(|m| m.is_dir()) {
-                return Err("待复核路径不安全".into());
+                return Err(crate::i18n::t("unsafeTarget").into());
             }
             move_file(&from, &dest)?;
             Ok(Box::new(move || move_file(&dest, &from)) as Undo)
@@ -145,12 +145,16 @@ fn apply(p: &Photo, review: bool) -> Result<()> {
                 if let Some(rollback) = undo
                     && let Err(reason) = rollback()
                 {
-                    return Err(format!(
-                        "{} 失败：{e}。JPG 未能还原：{reason}，请立即核对原目录和目标位置",
-                        f.path.display()
+                    return Err(crate::i18n::message(
+                        "rollbackError",
+                        &[
+                            ("path", f.path.display().to_string()),
+                            ("error", e),
+                            ("reason", reason),
+                        ],
                     ));
                 }
-                return Err(format!("{}：{e}", f.path.display()));
+                return Err(format!("{} · {e}", f.path.display()));
             }
         }
     }
@@ -165,24 +169,30 @@ pub struct Report {
 
 pub fn execute(old: &Catalog, ids: Vec<String>, review: bool, db: &Connection) -> Result<Report> {
     if ids.is_empty() || ids.iter().collect::<HashSet<_>>().len() != ids.len() {
-        return Err("未选择照片或包含重复项".into());
+        return Err(crate::i18n::t("invalidSelection").into());
     }
     let now = scan(old.root.clone(), old.recursive)?;
     if !now.errors.is_empty() {
-        return Err("目录扫描不完整，已停止操作".into());
+        return Err(crate::i18n::t("scanError").into());
     }
     let mut batch = Vec::new();
     for id in ids {
         let p = old.get(&id)?;
         if p.conflict || now.get(&id)? != p {
-            return Err(format!("{} 配对发生变化或存在歧义", p.name));
+            return Err(crate::i18n::message(
+                "pairChanged",
+                &[("path", p.name.clone())],
+            ));
         }
         for f in std::iter::once(&p.jpg).chain(&p.raw) {
             if !local_volume(&f.path) {
-                return Err("网络目录或未知卷仅限浏览与标记".into());
+                return Err(crate::i18n::t("network").into());
             }
             if f.readonly || (review && target(&f.path).try_exists().unwrap_or(true)) {
-                return Err(format!("{} 只读或目标已存在", f.path.display()));
+                return Err(crate::i18n::message(
+                    "readonly",
+                    &[("path", f.path.display().to_string())],
+                ));
             }
         }
         batch.push(p)
@@ -209,7 +219,13 @@ pub fn execute(old: &Catalog, ids: Vec<String>, review: bool, db: &Connection) -
             "UPDATE actions SET status=?1 WHERE rowid=?2",
             rusqlite::params![err.as_deref().unwrap_or("done"), db.last_insert_rowid()],
         ) {
-            report.error = Some(format!("操作记录保存失败：{e}。请刷新并核对目录。{err:?}"));
+            report.error = Some(crate::i18n::message(
+                "journalError",
+                &[
+                    ("error", e.to_string()),
+                    ("reason", err.unwrap_or_default()),
+                ],
+            ));
             break;
         }
         if err.is_some() {
@@ -231,8 +247,8 @@ mod tests {
             fs::write(root.join(n), [1]).unwrap()
         }
         let c = scan(root.into(), false).unwrap();
-        fs::create_dir(root.join("废片待复核")).unwrap();
-        let collision = root.join("废片待复核/a.ARW");
+        fs::create_dir(root.join(crate::i18n::review_folder())).unwrap();
+        let collision = root.join(crate::i18n::review_folder()).join("a.ARW");
         fs::write(&collision, [2]).unwrap();
         assert!(apply(&c.photos[0], true).is_err());
         assert!(root.join("a.JPG").exists());
@@ -257,7 +273,10 @@ mod tests {
         let new = scan(root.into(), false).unwrap();
         let report = execute(&new, ids(&new), true, &db).unwrap();
         assert_eq!(report.done.len(), 2);
-        assert_eq!(fs::read(root.join("废片待复核/b.ARW")).unwrap(), [5]);
+        assert_eq!(
+            fs::read(root.join(crate::i18n::review_folder()).join("b.ARW")).unwrap(),
+            [5]
+        );
         assert!(scan(root.into(), true).unwrap().photos.is_empty());
         assert_eq!(
             db.query_row(

@@ -64,9 +64,9 @@ test("keyboard review, mixed orientations, confirmation, stable paging and resto
   await press("2");
   await press("ArrowRight");
   await press("4");
-  await expect(page.locator(".selection b")).toHaveText("2");
+  await expect(page.locator(".selection span")).toHaveText("已标记 2 张");
   await page.reload();
-  await expect(page.locator(".selection b")).toHaveText("2");
+  await expect(page.locator(".selection span")).toHaveText("已标记 2 张");
   await expect(page.locator(".pager b")).toHaveText("2 / 3");
   await page.getByText("复核 2").click();
   await expect(page.locator(".tile")).toHaveCount(2);
@@ -85,4 +85,15 @@ test("keyboard review, mixed orientations, confirmation, stable paging and resto
   expect(await page.evaluate(() => (window as any).done)).toEqual(["1", "12"]);
   await press("ArrowRight");
   await expect(page.locator(".tile")).toHaveCount(5);
+  await page.getByTitle("设置").click();
+  await page.locator("select").selectOption("en");
+  await expect(page.getByText("Preferences")).toBeVisible();
+  await press("Escape");
+  await press("1");
+  await press("Delete");
+  await expect(page.getByText("Move 1 photo to trash?")).toBeVisible();
+  await press("Escape");
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page.getByText("1 marked")).toBeVisible();
 });

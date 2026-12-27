@@ -1,4 +1,7 @@
-//! Reproducible local measurements. Only creates and reads synthetic files.
+#[allow(dead_code)]
+#[path = "../src/i18n.rs"]
+mod i18n;
+// Reproducible local measurements. Only creates and reads synthetic files.
 #[allow(dead_code)]
 #[path = "../src/catalog.rs"]
 mod catalog;

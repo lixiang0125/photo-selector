@@ -1,3 +1,4 @@
+import { currentLanguage, selectLanguage, locales, t, type Key } from "./i18n";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -31,21 +32,21 @@ const win = getCurrentWindow();
 const basename = (s: string) => s.split(/[\\/]/).pop();
 const format = (n: number) =>
   n >= 1073741824
-    ? (n / 1073741824).toFixed(2) + " GB"
-    : (n / 1048576).toFixed(1) + " MB";
-const shortcuts = [
-  ["1 – 9", "标记废片"],
-  ["← / →", "翻页 · 大图模式逐张切换"],
-  ["Space", "查看大图"],
-  ["X", "大图标记"],
-  ["⌘ / Ctrl + A · D", "全选 · 取消当前页"],
-  ["⌘ / Ctrl + Z", "撤销标记"],
-  ["⌘ / Ctrl + O", "打开文件夹"],
-  ["Delete / ⌫", "打开确认框"],
-  ["Home / End", "首页 · 末页"],
-  ["I · F", "照片信息 · 全屏"],
-  ["Esc", "关闭弹窗或退出预览"],
-];
+    ? t("unitGB", { size: (n / 1073741824).toFixed(2) })
+    : t("unitMB", { size: (n / 1048576).toFixed(1) });
+const shortcutIds = [
+  "shortcutMark",
+  "shortcutTurn",
+  "shortcutView",
+  "shortcutX",
+  "shortcutSelect",
+  "shortcutUndo",
+  "shortcutOpen",
+  "shortcutDelete",
+  "shortcutEnd",
+  "shortcutDisplay",
+  "shortcutExit",
+] as const;
 type Panel =
   "help" | "settings" | "confirm" | "stats" | "recent" | "error" | null;
 type Saved = { ids: string[]; anchor?: string; page: number };
@@ -60,6 +61,18 @@ function edge() {
 }
 let write = Promise.resolve();
 export default function App() {
+  const [language, setLanguage] = useState(currentLanguage);
+  async function switchLanguage(value: string) {
+    const next = value;
+    try {
+      await invoke("set_language", { language: next });
+      selectLanguage(next);
+      setLanguage(next);
+      setMessage("");
+    } catch (e) {
+      fail(e);
+    }
+  }
   const [album, setAlbum] = useState<Album>();
   const [recent, setRecent] = useState(initialRecent);
   const [opts, setOpts] = useState({
@@ -129,10 +142,10 @@ export default function App() {
         (await open({
           directory: true,
           multiple: false,
-          title: "打开照片文件夹",
+          title: t("importTitle"),
         }));
       if (!root) return;
-      setBusy("正在扫描…");
+      setBusy(t("scan"));
       setPanel(null);
       await write;
       const saved = await invoke<string | null>("session", { root });
@@ -188,7 +201,8 @@ export default function App() {
   }, [recent, opts.recursive]);
   useEffect(() => {
     let live = true;
-    void invoke<string | null>("startup_folder")
+    void invoke("set_language", { language: currentLanguage() })
+      .then(() => invoke<string | null>("startup_folder"))
       .then((path) => {
         const root = path || initialRecent[0];
         if (live && root) void load(root);
@@ -209,7 +223,7 @@ export default function App() {
     });
     write = write
       .then(() => invoke<void>("session", { root: album.root, data }))
-      .catch((e) => setMessage("进度保存失败 " + e));
+      .catch((e) => setMessage(t("saveError", { error: String(e) })));
   }, [album, page, marked, gone]);
   useLayoutEffect(() => {
     schedule(slots, page, size, opts.cache, page < previous.current ? -1 : 1);
@@ -258,7 +272,7 @@ export default function App() {
     if (lock.current || !chosen.length) return;
     lock.current = true;
     setPanel(null);
-    setBusy(safe ? "正在移入待复核目录…" : "正在移入回收站…");
+    setBusy(safe ? t("movingReview") : t("movingTrash"));
     try {
       const result = await invoke<{ done: string[]; error?: string }>(
         "process",
@@ -274,13 +288,10 @@ export default function App() {
       }
       setView(undefined);
       if (result.error)
-        fail("已完成 " + result.done.length + " 组，随后停止。" + result.error);
+        fail(t("partial", { count: result.done.length, error: result.error }));
       else
         setMessage(
-          "已将 " +
-            result.done.length +
-            " 张照片移入" +
-            (safe ? "废片待复核" : "系统回收站"),
+          t(safe ? "movedReview" : "movedTrash", { count: result.done.length }),
         );
     } catch (e) {
       fail(e);
@@ -364,11 +375,11 @@ export default function App() {
               <b>{basename(album.root)}</b>
             </button>
             <button
-              title="查看配对详情"
+              title={t("details")}
               onClick={() => setPanel("stats")}
               className="count"
             >
-              {all.length} 张{" "}
+              {t("count", { count: all.length })}{" "}
               {album.orphan + album.errors.length + singles > 0 && <Info />}
             </button>
           </>
@@ -382,7 +393,7 @@ export default function App() {
                 onClick={() => review && switchReview()}
               >
                 <Grid3X3 />
-                全部
+                {t("all")}
               </button>
               <button
                 className={review ? "active" : ""}
@@ -390,17 +401,14 @@ export default function App() {
                 onClick={() => !review && switchReview()}
               >
                 <ScanEye />
-                复核 {marked.size || ""}
+                {t("review")} {marked.size || ""}
               </button>
             </div>
-            <button
-              title="刷新并重新排列"
-              onClick={() => void load(album.root)}
-            >
+            <button title={t("refresh")} onClick={() => void load(album.root)}>
               <RefreshCw />
             </button>
             <button
-              title="照片信息 (I)"
+              title={t("infoTip")}
               className={opts.info ? "lit" : ""}
               onClick={() => option("info")}
             >
@@ -409,17 +417,17 @@ export default function App() {
           </>
         )}
         {album && recent.length > 0 && (
-          <button title="最近打开" onClick={() => setPanel("recent")}>
+          <button title={t("recent")} onClick={() => setPanel("recent")}>
             <Clock3 />
           </button>
         )}
-        <button title="快捷键 (?)" onClick={() => setPanel("help")}>
+        <button title={t("helpTip")} onClick={() => setPanel("help")}>
           <Keyboard />
         </button>
-        <button title="设置" onClick={() => setPanel("settings")}>
+        <button title={t("settings")} onClick={() => setPanel("settings")}>
           <Settings2 />
         </button>
-        <button title="全屏 (F)" onClick={full}>
+        <button title={t("fullscreen")} onClick={full}>
           <Maximize />
         </button>
       </header>
@@ -446,7 +454,7 @@ export default function App() {
                   if (e.detail === 2) {
                     if (!p.conflict) undo();
                     setView(p);
-                  } else if (p.conflict) setMessage("同名冲突，无法标记");
+                  } else if (p.conflict) setMessage(t("conflictMark"));
                   else change([p]);
                 }}
               >
@@ -461,7 +469,11 @@ export default function App() {
                   <div className="caption">
                     <span>{opts.info && basename(p.name)}</span>
                     <small>
-                      {p.conflict ? "配对冲突" : p.paired ? "RAW" : "仅 JPG"}
+                      {p.conflict
+                        ? t("conflict")
+                        : p.paired
+                          ? t("raw")
+                          : t("single")}
                     </small>
                   </div>
                 )}
@@ -472,17 +484,23 @@ export default function App() {
       ) : (
         <section className="welcome">
           <img src="/stack.svg" alt="" />
-          <h1>{album ? "没有可预览的照片" : "拖入文件夹"}</h1>
-          {album && album.orphan > 0 && <p>仅 RAW · {album.orphan} 张</p>}
+          <h1>{album ? t("empty") : t("drop")}</h1>
+          {album && album.orphan > 0 && (
+            <p>{t("orphanCount", { count: album.orphan })}</p>
+          )}
           <button className="primary" onClick={() => void load()}>
             <FolderOpen />
-            打开文件夹
-            <kbd>{navigator.platform.includes("Mac") ? "⌘" : "Ctrl"} O</kbd>
+            {t("open")}
+            <kbd>
+              {t("openKey", {
+                modifier: navigator.platform.includes("Mac") ? "⌘" : "Ctrl",
+              })}
+            </kbd>
           </button>
           {recent.length > 0 && (
             <button className="muted" onClick={() => setPanel("recent")}>
               <Clock3 />
-              最近打开
+              {t("recent")}
             </button>
           )}
         </section>
@@ -490,19 +508,17 @@ export default function App() {
       {album && all.length ? (
         <footer>
           <div className="selection">
-            <button title="撤销标记" disabled={!history.length} onClick={undo}>
+            <button title={t("undo")} disabled={!history.length} onClick={undo}>
               <Undo2 />
             </button>
-            <span>
-              已标记 <b>{chosen.length}</b> 张
-            </span>
+            <span>{t("marked", { count: chosen.length })}</span>
             {chosen.length > 0 && <small>{format(bytes)}</small>}
           </div>
           <div className="pager">
             <button
               disabled={!page}
               onClick={() => turn(page - 1)}
-              title="上一页"
+              title={t("previous")}
             >
               <ChevronLeft />
             </button>
@@ -512,7 +528,7 @@ export default function App() {
             <button
               disabled={page + 1 >= pages}
               onClick={() => turn(page + 1)}
-              title="下一页"
+              title={t("next")}
             >
               <ChevronRight />
             </button>
@@ -524,7 +540,7 @@ export default function App() {
               onClick={() => setPanel("confirm")}
             >
               {safe ? <FolderInput /> : <Trash2 />}
-              {safe ? "移入待复核" : "移入回收站"}
+              {safe ? t("toReview") : t("toTrash")}
             </button>
           </div>
         </footer>
@@ -549,23 +565,27 @@ export default function App() {
         }}
       >
         <article>
-          <button className="close" title="关闭" onClick={() => setPanel(null)}>
+          <button
+            className="close"
+            title={t("close")}
+            onClick={() => setPanel(null)}
+          >
             <X />
           </button>
           {panel === "help" && (
             <>
-              <h2>键盘快捷键</h2>
-              {shortcuts.map(([k, v]) => (
-                <label key={k}>
-                  {v}
-                  <kbd>{k}</kbd>
+              <h2>{t("help")}</h2>
+              {shortcutIds.map((id, i) => (
+                <label key={id}>
+                  {t(id)}
+                  <kbd>{t(`key${i}` as Key)}</kbd>
                 </label>
               ))}
             </>
           )}
           {panel === "recent" && (
             <>
-              <h2>最近打开</h2>
+              <h2>{t("recent")}</h2>
               {recent.map((p) => (
                 <button className="path" key={p} onClick={() => void load(p)}>
                   <FolderOpen />
@@ -579,15 +599,28 @@ export default function App() {
                   setPanel(null);
                 }}
               >
-                清除列表
+                {t("forget")}
               </button>
             </>
           )}
           {panel === "settings" && (
             <>
-              <h2>偏好设置</h2>
+              <h2>{t("preferences")}</h2>
               <label>
-                包含子文件夹
+                {t("language")}
+                <select
+                  value={language}
+                  onChange={(e) => void switchLanguage(e.target.value)}
+                >
+                  {Object.entries(locales).map(([code, dict]) => (
+                    <option key={code} value={code}>
+                      {dict.selfName}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                {t("recursive")}
                 <input
                   type="checkbox"
                   checked={opts.recursive}
@@ -598,7 +631,7 @@ export default function App() {
                 />
               </label>
               <label>
-                照片信息
+                {t("info")}
                 <input
                   type="checkbox"
                   checked={opts.info}
@@ -606,7 +639,7 @@ export default function App() {
                 />
               </label>
               <label>
-                磁盘缓存
+                {t("disk")}
                 <input
                   type="checkbox"
                   checked={opts.cache}
@@ -614,51 +647,55 @@ export default function App() {
                 />
               </label>
               <label>
-                预览缓存
+                {t("cache")}
                 <button
                   onClick={() =>
                     void invoke("clear_cache")
                       .then(() => {
                         setPanel(null);
-                        setMessage("已清空磁盘缓存");
+                        setMessage(t("cleared"));
                       })
                       .catch(fail)
                   }
                 >
-                  立即清空
+                  {t("clear")}
                 </button>
               </label>
               <label>
-                移入「废片待复核」
+                {t("safe", { folder: t("reviewFolder") })}
                 <input
                   type="checkbox"
                   checked={safe}
                   onChange={() => setSafe(!safe)}
                 />
               </label>
-              <p>仅本次运行，移到原目录的子文件夹。</p>
+              <p>{t("safeHint")}</p>
             </>
           )}
           {panel === "stats" && album && (
             <>
-              <h2>目录详情</h2>
+              <h2>{t("stats")}</h2>
               <p>{album.root}</p>
               <label>
-                RAW + JPG<b>{all.filter((p) => p.paired).length}</b>
+                {t("pair")}
+                <b>{all.filter((p) => p.paired).length}</b>
               </label>
               <label>
-                仅 JPG<b>{singles}</b>
+                {t("single")}
+                <b>{singles}</b>
               </label>
               <label>
-                仅 RAW · 不处理<b>{album.orphan}</b>
+                {t("orphan")}
+                <b>{album.orphan}</b>
               </label>
               <label>
-                配对冲突 · 禁止标记<b>{all.filter((p) => p.conflict).length}</b>
+                {t("ambiguous")}
+                <b>{all.filter((p) => p.conflict).length}</b>
               </label>
               {album.errors.length > 0 && (
                 <p>
-                  目录读取不完整，已禁用文件操作。
-                  {album.errors.slice(0, 4).join("、")}
+                  {t("incomplete")}
+                  {album.errors.slice(0, 4).join(t("separator"))}
                 </p>
               )}
             </>
@@ -666,42 +703,45 @@ export default function App() {
           {panel === "error" && (
             <>
               <h2>
-                <TriangleAlert /> 操作未完成
+                <TriangleAlert /> {t("failed")}
               </h2>
               <p>{error}</p>
               <button className="plain" onClick={() => setPanel(null)}>
-                知道了
+                {t("ok")}
               </button>
             </>
           )}
           {panel === "confirm" && (
             <>
               <h2>
-                将 {chosen.length} 张照片移入{safe ? "待复核目录" : "回收站"}？
+                {t(safe ? "askReview" : "askTrash", { count: chosen.length })}
               </h2>
               <p>
                 {safe
-                  ? "所有页 · 移到各自的「废片待复核」子目录。"
-                  : "包含所有页的标记及同名 RAW。"}
+                  ? t("safeDetail", { folder: t("reviewFolder") })
+                  : t("trashDetail")}
               </p>
               <label>
-                JPG<b>{chosen.length}</b>
+                {t("jpg")}
+                <b>{chosen.length}</b>
               </label>
               <label>
-                ARW<b>{files - chosen.length}</b>
+                {t("arw")}
+                <b>{files - chosen.length}</b>
               </label>
               <label>
-                共 {files} 个文件<b>{format(bytes)}</b>
+                {t("fileCount", { count: files })}
+                <b>{format(bytes)}</b>
               </label>
               <div className="actions">
                 <button autoFocus onClick={() => setPanel(null)}>
-                  取消
+                  {t("cancel")}
                 </button>
                 <button
                   className={safe ? "primary" : "danger"}
                   onClick={submit}
                 >
-                  确认移入{safe ? "待复核" : "回收站"}
+                  {t(safe ? "confirmReview" : "confirmTrash")}
                 </button>
               </div>
             </>
@@ -719,7 +759,7 @@ export default function App() {
           ) : (
             <>
               <FolderOpen />
-              松开以打开
+              {t("release")}
             </>
           )}
         </div>

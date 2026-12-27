@@ -1,3 +1,8 @@
+mod i18n;
+#[tauri::command]
+fn set_language(language: String) {
+    i18n::select(&language)
+}
 mod actions;
 mod catalog;
 mod preview;
@@ -57,7 +62,7 @@ async fn session(app: AppHandle, root: String, data: Option<String>) -> Result<O
 async fn open_folder(app: AppHandle, root: PathBuf, recursive: bool) -> Result<serde_json::Value> {
     tauri::async_runtime::spawn_blocking(move || {
         if !root.is_absolute() {
-            return Err("请选择绝对路径".into());
+            return Err(crate::i18n::t("absolute").into());
         }
         let state = app.state::<Library>();
         let _guard = state.operation.lock().unwrap();
@@ -122,13 +127,13 @@ pub fn run() {
                         .path()
                         .trim_start_matches('/')
                         .split_once('/')
-                        .ok_or("无效预览")?;
+                        .ok_or(crate::i18n::t("invalidPreview"))?;
                     let edge = match edge {
                         "0" => 0,
                         "640" => 640,
                         "960" => 960,
                         "1248" => 1248,
-                        _ => return Err("尺寸无效".into()),
+                        _ => return Err(crate::i18n::t("invalidSize").into()),
                     };
                     let photo = app
                         .state::<Library>()
@@ -157,6 +162,7 @@ pub fn run() {
             });
         })
         .invoke_handler(tauri::generate_handler![
+            set_language,
             startup_folder,
             open_folder,
             process,
@@ -164,5 +170,5 @@ pub fn run() {
             clear_cache
         ])
         .run(tauri::generate_context!())
-        .expect("Photo Selector failed to start");
+        .unwrap_or_else(|e| panic!("{} · {e}", i18n::t("startup")));
 }

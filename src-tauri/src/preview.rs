@@ -17,7 +17,7 @@ fn thumbnail(data: &[u8], edge: usize) -> Result<Vec<u8>> {
     let header = header.scaled(scale);
     let (w, h) = (header.width, header.height);
     if w * h > 16_000_000 {
-        return Err("预览尺寸超限".into());
+        return Err(crate::i18n::t("tooLarge").into());
     }
     let mut img = Image {
         pixels: vec![0; 3 * w * h],
@@ -55,7 +55,7 @@ fn thumbnail(data: &[u8], edge: usize) -> Result<Vec<u8>> {
 
 pub fn load(p: &Photo, dir: &Path, edge: usize, cache: bool) -> Result<Vec<u8>> {
     if File::read(&p.jpg.path)? != p.jpg {
-        return Err("文件已变化".into());
+        return Err(crate::i18n::t("changed").into());
     }
     let path = dir.join(format!("{}-{edge}.jpg", p.id));
     if cache
@@ -65,7 +65,7 @@ pub fn load(p: &Photo, dir: &Path, edge: usize, cache: bool) -> Result<Vec<u8>> 
         return Ok(data);
     }
     if p.jpg.size > 256 * 1024 * 1024 {
-        return Err("单张 JPG 超过 256 MB".into());
+        return Err(crate::i18n::t("fileTooLarge").into());
     }
     let data = fs::read(&p.jpg.path).map_err(|e| e.to_string())?;
     if edge == 0 {

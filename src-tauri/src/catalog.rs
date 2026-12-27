@@ -22,7 +22,7 @@ impl File {
     pub fn read(path: &Path) -> Result<Self> {
         let meta = path.symlink_metadata().map_err(|e| e.to_string())?;
         if !meta.is_file() {
-            return Err("文件类型发生变化".into());
+            return Err(crate::i18n::t("typeChanged").into());
         }
         Ok(Self {
             path: path.to_owned(),
@@ -63,7 +63,7 @@ impl Catalog {
         self.index
             .get(id)
             .map(|i| &self.photos[*i])
-            .ok_or_else(|| "照片已变化，请刷新目录".into())
+            .ok_or_else(|| crate::i18n::t("photoChanged").into())
     }
 }
 
@@ -75,7 +75,7 @@ struct Group {
 
 pub fn scan(root: PathBuf, recursive: bool) -> Result<Catalog> {
     if !root.is_dir() {
-        return Err("目录不可用，请确认设备已连接".into());
+        return Err(crate::i18n::t("offline").into());
     }
     let mut groups = HashMap::new();
     let mut album = Catalog {
@@ -88,7 +88,8 @@ pub fn scan(root: PathBuf, recursive: bool) -> Result<Catalog> {
         .max_depth(if recursive { usize::MAX } else { 1 })
         .into_iter()
         .filter_entry(|e| {
-            !e.file_name().to_string_lossy().starts_with('.') && e.file_name() != "废片待复核"
+            !e.file_name().to_string_lossy().starts_with('.')
+                && e.file_name() != crate::i18n::review_folder()
         });
     for item in walker {
         let entry = match item {
@@ -114,7 +115,7 @@ pub fn scan(root: PathBuf, recursive: bool) -> Result<Catalog> {
             _ => continue,
         };
         if path.to_str().is_none() {
-            album.errors.push("文件名编码无效".into());
+            album.errors.push(crate::i18n::t("encoding").into());
             continue;
         }
         let key = (
@@ -169,7 +170,7 @@ pub fn scan(root: PathBuf, recursive: bool) -> Result<Catalog> {
         .sort_by(|a, b| natord::compare_ignore_case(&a.name, &b.name).then(a.name.cmp(&b.name)));
     for (i, p) in album.photos.iter().enumerate() {
         if album.index.insert(p.id.clone(), i).is_some() {
-            return Err("照片标识冲突".into());
+            return Err(crate::i18n::t("duplicate").into());
         }
     }
     Ok(album)

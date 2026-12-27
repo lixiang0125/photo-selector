@@ -494,3 +494,11 @@ aside {
     transform: rotate(360deg);
   }
 }
+select {
+  background: #303236;
+  color: inherit;
+  font: inherit;
+  border: 1px solid #ffffff17;
+  border-radius: 6px;
+  padding: 4px 8px;
+}
