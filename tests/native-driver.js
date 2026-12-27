@@ -48,7 +48,9 @@
     $(".exif-collapse").click();
     await wait("collapse", () => !$(".exif") && $(".pane.zoom"));
     await key("Escape");
-    await key("ArrowRight");
+    $(".grid").dispatchEvent(
+      new WheelEvent("wheel", { deltaX: 90, bubbles: true, cancelable: true }),
+    );
     await wait("second page", () => $(".tile")?.title === "DSC00010.JPG");
     await key("1");
     await key("Delete");

@@ -162,6 +162,8 @@ small,
   color: var(--accent);
 }
 .grid {
+  touch-action: none;
+  overscroll-behavior: none;
   flex: 1;
   min-height: 0;
   display: grid;

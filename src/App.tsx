@@ -1,3 +1,4 @@
+import { useGridGestures } from "./useGridGestures";
 import { currentLanguage, selectLanguage, locales, t, type Key } from "./i18n";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -260,6 +261,12 @@ export default function App() {
     setPage(Math.min(pages - 1, Math.max(0, n)));
     focus.current = 0;
   }
+  const gridRef = useGridGestures(
+    !!all.length && !view && !panel && !busy && !drop,
+    (direction) => {
+      if (!lock.current) turn(page + direction);
+    },
+  );
   function step(n: number) {
     const p = viewerList[at + n];
     if (p) {
@@ -434,7 +441,7 @@ export default function App() {
         </button>
       </header>
       {album && all.length ? (
-        <div className="grid">
+        <div className="grid" ref={gridRef}>
           {current.map((p, i) =>
             !p ? (
               <div className="hole" key={i}>

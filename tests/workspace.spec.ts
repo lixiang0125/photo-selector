@@ -1,7 +1,5 @@
 import { test, expect } from "@playwright/test";
-test("keyboard review, mixed orientations, confirmation, stable paging and restoration", async ({
-  page,
-}) => {
+test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     const w = window as any;
     w.__TAURI_INTERNALS__ = {
@@ -73,6 +71,11 @@ test("keyboard review, mixed orientations, confirmation, stable paging and resto
     "object-fit",
     "contain",
   );
+});
+
+test("keyboard review, mixed orientations, confirmation, stable paging and restoration", async ({
+  page,
+}) => {
   const press = (key: string) => page.keyboard.press(key);
   await press("2");
   await press("ArrowRight");
@@ -144,4 +147,85 @@ test("keyboard review, mixed orientations, confirmation, stable paging and resto
     "false",
   );
   await expect(exif).toHaveCount(0);
+});
+
+test("wheel paging ignores inertia and pauses in the viewer", async ({
+  page,
+}) => {
+  const pager = page.locator(".pager b");
+  const wheel = (deltas: number[][]) =>
+    page.locator(".grid").evaluate((grid, events) => {
+      for (const [deltaX, deltaY] of events)
+        grid.dispatchEvent(
+          new WheelEvent("wheel", {
+            deltaX,
+            deltaY,
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+    }, deltas);
+  await wheel([
+    [20, 1],
+    [35, 0],
+    [120, 1],
+    [80, 0],
+  ]);
+  await expect(pager).toHaveText("2 / 3");
+  await wheel([[0, -90]]);
+  await expect(pager).toHaveText("1 / 3");
+  await page.mouse.move(210, 150);
+  await page.mouse.wheel(0, 100);
+  await expect(pager).toHaveText("2 / 3");
+  await page.locator(".tile").first().dblclick();
+  await expect(page.locator(".viewer")).toBeVisible();
+  await wheel([[-100, 0]]);
+  await page.keyboard.press("Escape");
+  await expect(pager).toHaveText("2 / 3");
+});
+
+test("dragging in four directions preserves marks and respects page bounds", async ({
+  page,
+}) => {
+  const drag = async (dx: number, dy: number, n: number) => {
+    await page.mouse.move(220, 180);
+    await page.mouse.down();
+    await page.mouse.move(220 + dx, 180 + dy, { steps: 5 });
+    await page.mouse.up();
+    await expect(page.locator(".pager b")).toHaveText(n + " / 3");
+  };
+  await drag(90, 0, 1);
+  await drag(-24, 0, 1);
+  await expect(page.locator(".marked")).toHaveCount(0);
+  await page.locator(".tile").first().click();
+  await drag(-90, 0, 2);
+  await drag(0, -90, 3);
+  await drag(-90, 0, 3);
+  await drag(90, 0, 2);
+  await drag(0, 90, 1);
+  await expect(page.locator(".selection span")).toHaveText("已标记 1 张");
+  await expect(page.locator(".tile").first()).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+});
+
+test("touch swipe advances a page without selecting a photo", async ({
+  page,
+}) => {
+  const session = await page.context().newCDPSession(page);
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x: 220, y: 200 }],
+  });
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [{ x: 220, y: 100 }],
+  });
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  await expect(page.locator(".pager b")).toHaveText("2 / 3");
+  await expect(page.locator(".selection span")).toHaveText("已标记 0 张");
 });
