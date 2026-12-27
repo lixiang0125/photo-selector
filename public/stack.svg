@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 230 168">
+<defs>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#566668"/><stop offset="1" stop-color="#e8cb99"/></linearGradient>
+ <clipPath id="crop"><rect x="39" y="25" width="152" height="111" rx="6"/></clipPath>
+</defs>
+<g stroke-width="1.5"><rect x="25" y="29" width="143" height="116" rx="10" fill="#303638" stroke="#5e6767" transform="rotate(-14 100 85)"/>
+<rect x="61" y="27" width="144" height="117" rx="10" fill="#39413b" stroke="#70796b" transform="rotate(14 130 86)"/>
+<rect x="32" y="18" width="166" height="125" rx="11" fill="#272a2c" stroke="#737674"/></g>
+<g clip-path="url(#crop)"><path fill="url(#sky)" d="M38 24h155v117H38z"/>
+<circle fill="#ffdfa2" cx="144" cy="65" r="19"/>
+<path fill="#68776d" d="M38 70l19-5 19 12 26-18 22 21 12-4 18 14 39-16v72H38"/>
+<path fill="#40594f" d="M38 78l20 8 17-3 20 11 29-8 10 8 59-29v70H38"/>
+<path fill="#263d35" d="M38 84l38 11 34 18 22-4 61-22v57H38"/>
+<path fill="#192922" d="M38 101l67 17 88-18v42H38"/>
+<path fill="#aece9e" d="M102 109q42 0 18 6t8 9q30 4 5 14H82q59-8 29-13t3-11q17-4-12-5" />
+</g></svg>
