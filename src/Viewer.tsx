@@ -4,7 +4,8 @@ import { useRef, useState } from "react";
 import {
   ChevronLeft,
   ChevronRight,
-  Info,
+  ChevronDown,
+  ChevronUp,
   Maximize,
   ZoomIn,
   X,
@@ -58,13 +59,14 @@ export default function Viewer({
         <strong>{photo.name}</strong>
         <div className="grow" />
         <button
-          aria-pressed={showExif}
-          title={t("exifTip")}
+          aria-expanded={showExif}
+          aria-controls={showExif ? "exif-details" : undefined}
+          title={t(showExif ? "collapseExif" : "expandExif")}
           onClick={toggleExif}
           className={showExif ? "lit" : ""}
         >
-          <Info />
           {t("exif")}
+          {showExif ? <ChevronUp /> : <ChevronDown />}
         </button>
         <button onClick={() => magnify()} disabled={!loaded}>
           {zoom ? <Maximize /> : <ZoomIn />}
@@ -130,7 +132,13 @@ export default function Viewer({
         )}
         {!loaded && !bad && <span className="loading">{t("loading")}</span>}
       </div>
-      {showExif && <ExifPanel id={photo.id} dimensions={dimensions} />}
+      {showExif && (
+        <ExifPanel
+          collapse={toggleExif}
+          id={photo.id}
+          dimensions={dimensions}
+        />
+      )}
       <button className="prev" disabled={atStart} onClick={() => step(-1)}>
         <ChevronLeft />
       </button>

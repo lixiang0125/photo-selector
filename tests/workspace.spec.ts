@@ -86,6 +86,8 @@ test("keyboard review, mixed orientations, confirmation, stable paging and resto
   await page.locator(".tile").first().dblclick();
   await expect(page.locator(".viewer")).toBeVisible();
   const exif = page.locator(".exif");
+  await expect(exif).toHaveCount(0);
+  await page.getByTitle("展开 EXIF (I)").click();
   for (const text of [
     "Example Camera",
     "24-70mm F2.8",
@@ -97,7 +99,7 @@ test("keyboard review, mixed orientations, confirmation, stable paging and resto
     "400 × 600",
   ])
     await expect(exif).toContainText(text);
-  await press("i");
+  await exif.getByRole("button").click();
   await expect(exif).toHaveCount(0);
   await press("ArrowRight");
   await expect(exif).toHaveCount(0);
@@ -131,4 +133,15 @@ test("keyboard review, mixed orientations, confirmation, stable paging and resto
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await expect(page.getByText("1 marked")).toBeVisible();
+  await press("Space");
+  await expect(exif).toBeVisible();
+  await exif.getByTitle("Collapse EXIF (I)").click();
+  await page.reload();
+  await expect(page.getByText("1 marked")).toBeVisible();
+  await press("Space");
+  await expect(page.getByTitle("Expand EXIF (I)")).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+  await expect(exif).toHaveCount(0);
 });

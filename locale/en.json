@@ -127,7 +127,6 @@
   "key9": "I · F",
   "key10": "Esc",
   "exif": "EXIF",
-  "exifTip": "Photo details (I)",
   "exifError": "Cannot read EXIF",
   "noExif": "No exposure data",
   "exifLoading": "Reading EXIF…",
@@ -143,5 +142,7 @@
   "ev": "{value} EV",
   "iso": "ISO {value}",
   "fStop": "ƒ/{value}",
-  "seconds": "{value} s"
+  "seconds": "{value} s",
+  "expandExif": "Expand EXIF (I)",
+  "collapseExif": "Collapse EXIF (I)"
 }

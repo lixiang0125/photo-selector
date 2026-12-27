@@ -77,7 +77,7 @@ export default function App() {
   const [recent, setRecent] = useState(initialRecent);
   const [opts, setOpts] = useState({
     info: true,
-    exif: true,
+    exifExpanded: false,
     cache: true,
     recursive: false,
     ...stored,
@@ -342,7 +342,7 @@ export default function App() {
       } else if (view) {
         if (k === "escape" || k === " ") setView(undefined);
         else if (k === "x") change([view]);
-        else if (k === "i" && !mod) option("exif");
+        else if (k === "i" && !mod) option("exifExpanded");
         else return;
       } else if (mod && k === "a") change(current, true);
       else if (mod && k === "d") change(current, false);
@@ -551,8 +551,8 @@ export default function App() {
         <Viewer
           key={view.id}
           photo={view}
-          showExif={opts.exif}
-          toggleExif={() => option("exif")}
+          showExif={opts.exifExpanded}
+          toggleExif={() => option("exifExpanded")}
           close={() => setView(undefined)}
           step={step}
           atStart={at <= 0}

@@ -1,3 +1,4 @@
+import { ChevronUp } from "lucide-react";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { t } from "./i18n";
@@ -23,9 +24,11 @@ function shutter(s: number) {
 
 export default function ExifPanel({
   id,
+  collapse,
   dimensions,
 }: {
   id: string;
+  collapse: () => void;
   dimensions?: [number, number];
 }) {
   const [data, setData] = useState<Metadata | null>();
@@ -73,7 +76,15 @@ export default function ExifPanel({
     m.iso && t("iso", { value: m.iso }),
   ].filter(Boolean);
   return (
-    <section className="exif" aria-label={t("exif")}>
+    <section id="exif-details" className="exif" aria-label={t("exif")}>
+      <button
+        className="exif-collapse"
+        title={t("collapseExif")}
+        aria-label={t("collapseExif")}
+        onClick={collapse}
+      >
+        <ChevronUp />
+      </button>
       {exposure.length > 0 && (
         <div className="exposure">
           {exposure.map((v) => (

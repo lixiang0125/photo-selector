@@ -32,6 +32,8 @@
     await key("2");
     await key(" ");
     await wait("full image", () => $(".pane img")?.naturalHeight === 9984);
+    if ($(".exif")) throw Error("EXIF should start collapsed");
+    await key("i");
     await wait("EXIF", () =>
       [
         "6656 × 9984",
@@ -43,6 +45,8 @@
     );
     $(".viewer header button:nth-last-child(2)").click();
     await wait("zoom", () => $(".pane.zoom"));
+    $(".exif-collapse").click();
+    await wait("collapse", () => !$(".exif") && $(".pane.zoom"));
     await key("Escape");
     await key("ArrowRight");
     await wait("second page", () => $(".tile")?.title === "DSC00010.JPG");

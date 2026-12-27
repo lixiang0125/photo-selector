@@ -127,7 +127,6 @@
   "key9": "I · F",
   "key10": "Esc",
   "exif": "EXIF",
-  "exifTip": "拍摄信息 (I)",
   "exifError": "无法读取 EXIF",
   "noExif": "无拍摄参数",
   "exifLoading": "正在读取 EXIF…",
@@ -143,5 +142,7 @@
   "ev": "{value} EV",
   "iso": "ISO {value}",
   "fStop": "ƒ/{value}",
-  "seconds": "{value} s"
+  "seconds": "{value} s",
+  "expandExif": "展开 EXIF (I)",
+  "collapseExif": "收起 EXIF (I)"
 }

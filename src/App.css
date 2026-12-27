@@ -522,6 +522,19 @@ select {
   font-size: 12px;
   line-height: 1.45;
 }
+button.exif-collapse {
+  position: absolute;
+  right: 6px;
+  top: 8px;
+  min-height: 28px;
+  width: 28px;
+  padding: 0;
+  background: #ffffff0d;
+}
+.exif .exposure,
+.exif-collapse + dl > div:first-child {
+  padding-right: 27px;
+}
 .exif dl {
   margin: 0;
   display: grid;
