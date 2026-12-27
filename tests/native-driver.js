@@ -52,6 +52,8 @@
     $(".stage").dispatchEvent(
       new WheelEvent("wheel", { deltaX: -90, bubbles: true, cancelable: true }),
     );
+    if ($(".stage .track").getBoundingClientRect().x !== 90)
+      throw Error("Viewer did not follow the gesture");
     await wait(
       "viewer swipe",
       () => $(".pane img")?.naturalWidth === 9984 && !$(".previous-photo"),
@@ -60,6 +62,8 @@
     $(".grid").dispatchEvent(
       new WheelEvent("wheel", { deltaX: 90, bubbles: true, cancelable: true }),
     );
+    if ($(".grid .track").getBoundingClientRect().x !== -90)
+      throw Error("Grid did not follow the gesture");
     await wait("second page", () => $(".tile")?.title === "DSC00010.JPG");
     await key("1");
     await key("Delete");

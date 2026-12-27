@@ -265,10 +265,15 @@ export default function App() {
     setPage(next);
     focus.current = 0;
   }
-  const gridRef = usePageGestures(
+  const { ref: gridRef, preview } = usePageGestures(
     !!all.length && !view && !panel && !busy && !drop,
-    (direction, axis) => {
-      if (!lock.current) turn(page + direction, axis);
+    page,
+    pages,
+    (direction) => {
+      if (!lock.current) {
+        setPage(page + direction);
+        focus.current = 0;
+      }
     },
   );
   function step(n: number) {
@@ -446,54 +451,71 @@ export default function App() {
       </header>
       {album && all.length ? (
         <div className="grid" ref={gridRef}>
-          <div className="sheet">
-            {current.map((p, i) =>
-              !p ? (
-                <div className="hole" key={i}>
-                  <Check />
-                </div>
-              ) : (
-                <button
-                  key={p.id}
-                  className={"tile " + (marked.has(p.id) ? "marked" : "")}
-                  title={p.name}
-                  aria-pressed={marked.has(p.id)}
-                  onMouseEnter={() => {
-                    focus.current = i;
-                  }}
-                  onFocus={() => {
-                    focus.current = i;
-                  }}
-                  onClick={(e) => {
-                    if (e.detail === 2) {
-                      if (!p.conflict) undo();
-                      setView(p);
-                    } else if (p.conflict) setMessage(t("conflictMark"));
-                    else change([p]);
-                  }}
-                >
-                  <Thumbnail src={url(p.id, size, opts.cache)} />
-                  <kbd>{i + 1}</kbd>
-                  {marked.has(p.id) && (
-                    <span className="badge">
-                      <Check />
-                    </span>
+          <div className="track">
+            {[0, ...(preview ? [preview.direction] : [])].map((offset) => (
+              <div
+                className="sheet"
+                key={offset}
+                inert={!!offset}
+                style={
+                  offset
+                    ? {
+                        transform: `translate${preview!.axis}(${offset * 100}%)`,
+                      }
+                    : undefined
+                }
+              >
+                {slots
+                  .slice((page + offset) * 9, (page + offset + 1) * 9)
+                  .map((p, i) =>
+                    !p ? (
+                      <div className="hole" key={i}>
+                        <Check />
+                      </div>
+                    ) : (
+                      <button
+                        key={p.id}
+                        className={"tile " + (marked.has(p.id) ? "marked" : "")}
+                        title={p.name}
+                        aria-pressed={marked.has(p.id)}
+                        onMouseEnter={() => {
+                          focus.current = i;
+                        }}
+                        onFocus={() => {
+                          focus.current = i;
+                        }}
+                        onClick={(e) => {
+                          if (e.detail === 2) {
+                            if (!p.conflict) undo();
+                            setView(p);
+                          } else if (p.conflict) setMessage(t("conflictMark"));
+                          else change([p]);
+                        }}
+                      >
+                        <Thumbnail src={url(p.id, size, opts.cache)} />
+                        <kbd>{i + 1}</kbd>
+                        {marked.has(p.id) && (
+                          <span className="badge">
+                            <Check />
+                          </span>
+                        )}
+                        {(opts.info || !p.paired) && (
+                          <div className="caption">
+                            <span>{opts.info && basename(p.name)}</span>
+                            <small>
+                              {p.conflict
+                                ? t("conflict")
+                                : p.paired
+                                  ? t("raw")
+                                  : t("single")}
+                            </small>
+                          </div>
+                        )}
+                      </button>
+                    ),
                   )}
-                  {(opts.info || !p.paired) && (
-                    <div className="caption">
-                      <span>{opts.info && basename(p.name)}</span>
-                      <small>
-                        {p.conflict
-                          ? t("conflict")
-                          : p.paired
-                            ? t("raw")
-                            : t("single")}
-                      </small>
-                    </div>
-                  )}
-                </button>
-              ),
-            )}
+              </div>
+            ))}
           </div>
         </div>
       ) : (
@@ -563,6 +585,8 @@ export default function App() {
       {view && (
         <Viewer
           index={at}
+          photos={viewerList}
+          thumbnail={(p) => url(p.id, size, opts.cache)}
           active={!panel && !busy && !drop}
           photo={view}
           showExif={opts.exifExpanded}

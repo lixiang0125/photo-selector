@@ -1,4 +1,6 @@
 mod i18n;
+#[cfg(target_os = "macos")]
+mod scroll;
 #[tauri::command]
 fn set_language(language: String) {
     i18n::select(&language)
@@ -126,6 +128,8 @@ pub fn builder() -> tauri::Builder<tauri::Wry> {
         .manage(Library::default())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
+            #[cfg(target_os = "macos")]
+            scroll::install(app.handle().clone());
             let dir = cache_dir(app.handle());
             std::fs::create_dir_all(&dir)?;
             tauri::async_runtime::spawn_blocking(move || {

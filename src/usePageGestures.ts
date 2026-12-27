@@ -1,4 +1,6 @@
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+
+import { flushSync } from "react-dom";
 
 export type Axis = "X" | "Y";
 
@@ -8,9 +10,10 @@ export function slideGrid(
   axis: Axis,
   atEdge: boolean,
 ) {
-  const sheet = grid?.firstElementChild;
-  if (!grid || !sheet) return;
-  grid.querySelector(".outgoing")?.remove();
+  const track = grid?.firstElementChild;
+  const sheet = track?.firstElementChild;
+  if (!track || !sheet) return;
+  track.querySelector(".outgoing")?.remove();
   sheet.getAnimations().forEach((animation) => animation.cancel());
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
@@ -20,7 +23,7 @@ export function slideGrid(
   const previous = sheet.cloneNode(true) as HTMLElement;
   previous.inert = true;
   previous.classList.add("outgoing");
-  grid.append(previous);
+  track.append(previous);
   slide(sheet, previous, direction, axis, () => previous.remove());
 }
 
@@ -64,100 +67,191 @@ export function slide(
   };
 }
 
+let phase = "wheel";
+window.addEventListener("scroll-phase", (event) => {
+  phase = (event as CustomEvent<string>).detail;
+});
 const idleMs = 65;
 const threshold = 48;
+type Preview = { axis: Axis; direction: number };
 
 export function usePageGestures(
   active: boolean,
-  turn: (direction: number, axis: Axis) => void,
+  index: number,
+  count: number,
+  turn: (direction: number) => void,
   horizontalOnly = false,
 ) {
   const ref = useRef<HTMLDivElement>(null);
-  const onTurn = useRef(turn);
+  const [preview, setPreview] = useState<Preview>();
+  const reset = useRef<() => void>(() => {});
+  useLayoutEffect(() => reset.current(), [index, count]);
+  const latest = useRef({ index, count, turn });
   useLayoutEffect(() => {
-    onTurn.current = turn;
-  }, [turn]);
+    latest.current = { index, count, turn };
+  });
 
   useLayoutEffect(() => {
     const surface = ref.current;
-    if (!active || !surface) return;
-    let last = -Infinity,
+    if (
+      !active ||
+      !surface ||
+      !(surface.firstElementChild instanceof HTMLElement)
+    )
+      return;
+    const track = surface.firstElementChild;
+    let axis: Axis = "X",
       distance = 0,
-      direction = 0,
-      peak = 0,
-      previous = 0,
-      locked = false;
-    function wheel(e: WheelEvent) {
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      e.preventDefault();
-      const horizontal = Math.abs(e.deltaX) > Math.abs(e.deltaY);
-      const delta = horizontal ? e.deltaX : e.deltaY;
-      if (!delta) return;
-      if (horizontalOnly && !horizontal) return;
-      const unit = e.deltaMode === 1 ? 18 : e.deltaMode === 2 ? threshold : 1;
-      const amount = delta * unit;
-      const speed = Math.abs(amount);
-      // Two flicks may overlap: a fresh acceleration after a clear decay
-      // restarts accumulation even when momentum events never stopped.
-      const renewed =
-        previous < peak * 0.55 && speed >= Math.max(6, previous * 1.6);
-      const reversed = Math.sign(amount) !== direction && speed >= 8;
-      if (e.timeStamp - last > idleMs || (locked && (renewed || reversed))) {
-        locked = false;
-        distance = peak = 0;
+      side = 0;
+    let settle: Animation | undefined;
+    let pending = 0;
+    let timer: number | undefined;
+    let scrolling = false;
+
+    function nativePhase() {
+      window.clearTimeout(timer);
+      if (scrolling && phase !== "contact") release(phase === "cancel");
+    }
+    let start: { id: number; x: number; y: number; axis?: Axis } | undefined;
+    let suppressClick = false;
+    const transform = (value: number) => `translate${axis}(${-value}px)`;
+    const length = () =>
+      axis === "X" ? track.clientWidth : track.clientHeight;
+
+    function follow(value: number) {
+      distance = Math.max(-length(), Math.min(length(), value));
+      const direction = Math.sign(distance);
+      if (direction !== side) {
+        side = direction;
+        const target = latest.current.index + side;
+        setPreview(
+          side && target >= 0 && target < latest.current.count
+            ? { axis, direction }
+            : undefined,
+        );
       }
-      last = e.timeStamp;
-      peak = Math.max(peak, speed);
-      previous = speed;
-      if (locked) return;
-      if (distance * amount < 0) distance = 0;
-      distance += amount;
-      if (Math.abs(distance) < threshold) return;
-      direction = Math.sign(distance);
-      locked = true;
-      onTurn.current(direction, horizontal ? "X" : "Y");
+      track.style.transform = transform(distance);
     }
 
-    let start: { id: number; x: number; y: number } | undefined;
-    let suppressClick = false;
-    function down(e: PointerEvent) {
-      if (!e.isPrimary) {
-        start = undefined;
-        suppressClick = true;
+    // Complete a pending turn before accepting a new gesture, even mid-animation.
+    function finish() {
+      const direction = pending;
+      pending = 0;
+      if (settle) {
+        settle.onfinish = null;
+        settle.cancel();
+      }
+      settle = undefined;
+      track.style.transform = "";
+      distance = side = 0;
+      flushSync(() => {
+        setPreview(undefined);
+        if (direction) latest.current.turn(direction);
+      });
+    }
+    function release(cancel = false) {
+      window.clearTimeout(timer);
+      scrolling = false;
+      timer = undefined;
+      const target = latest.current.index + side;
+      pending =
+        !cancel &&
+        Math.abs(distance) >= threshold &&
+        target >= 0 &&
+        target < latest.current.count
+          ? side
+          : 0;
+      const end = pending * length();
+      if (
+        distance === end ||
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      ) {
+        finish();
         return;
       }
-      suppressClick = false;
+      settle = track.animate(
+        [{ transform: transform(distance) }, { transform: transform(end) }],
+        {
+          duration: pending
+            ? Math.max(80, (190 * Math.abs(end - distance)) / length())
+            : 230,
+          easing: pending
+            ? "cubic-bezier(.22,.72,.25,1)"
+            : "cubic-bezier(.3,0,.2,1.12)",
+          fill: "forwards",
+        },
+      );
+      settle.onfinish = finish;
+    }
+    let peak = 0,
+      previous = 0;
+    function wheel(e: WheelEvent) {
+      if (start || e.ctrlKey || e.metaKey || e.altKey) return;
+      e.preventDefault();
+      if (phase === "end" || phase === "cancel") return;
+      const nextAxis = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? "X" : "Y";
+      if (horizontalOnly && nextAxis === "Y") return;
+      const unit = e.deltaMode === 1 ? 18 : e.deltaMode === 2 ? threshold : 1;
+      const amount = (nextAxis === "X" ? e.deltaX : e.deltaY) * unit;
+      if (!amount) return;
+      const speed = Math.abs(amount);
+      // A new flick may start before momentum events have stopped.
+      const renewed =
+        previous < peak * 0.55 && speed >= Math.max(6, previous * 1.6);
+      if (phase === "wheel" && scrolling && renewed && amount * distance > 0)
+        release();
+      if (settle) finish();
+      if (!scrolling) {
+        scrolling = true;
+        axis = nextAxis;
+        peak = 0;
+      }
+      if (nextAxis !== axis) return;
+      previous = speed;
+      peak = Math.max(peak, speed);
+      follow(distance + amount);
+      window.clearTimeout(timer);
+      if (phase === "wheel") timer = window.setTimeout(() => release(), idleMs);
+    }
+    function down(e: PointerEvent) {
+      if (!e.isPrimary) {
+        cancel();
+        return;
+      }
       if (e.button !== 0) return;
+      if (scrolling) release();
+      if (settle) finish();
+      suppressClick = false;
       start = { id: e.pointerId, x: e.clientX, y: e.clientY };
-      const target = e.target as Element;
-      if (
-        target instanceof Element &&
-        target.hasPointerCapture(e.pointerId) === false &&
-        e.isTrusted
-      )
+      if (e.target instanceof Element && e.isTrusted) {
+        const target = e.target.isConnected ? e.target : track;
         target.setPointerCapture(e.pointerId);
+      }
     }
     function move(e: PointerEvent) {
-      if (
-        start?.id === e.pointerId &&
-        Math.hypot(start.x - e.clientX, start.y - e.clientY) > 10
-      )
+      if (!start || start.id !== e.pointerId) return;
+      const dx = start.x - e.clientX,
+        dy = start.y - e.clientY;
+      if (!start.axis) {
+        if (Math.hypot(dx, dy) <= 4) return;
         suppressClick = true;
+        start.axis = Math.abs(dx) > Math.abs(dy) ? "X" : "Y";
+      }
+      if (horizontalOnly && start.axis === "Y") return;
+      axis = start.axis;
+      follow(axis === "X" ? dx : dy);
     }
     function up(e: PointerEvent) {
       if (!start || start.id !== e.pointerId) return;
       move(e);
-      const dx = start.x - e.clientX,
-        dy = start.y - e.clientY;
       start = undefined;
-      const horizontal = Math.abs(dx) > Math.abs(dy);
-      const delta = horizontal ? dx : dy;
-      if ((!horizontalOnly || horizontal) && Math.abs(delta) >= threshold)
-        onTurn.current(Math.sign(delta), horizontal ? "X" : "Y");
+      if (suppressClick) release();
     }
     function cancel() {
+      if (!start) return;
       start = undefined;
       suppressClick = true;
+      release(true);
     }
     function click(e: MouseEvent) {
       if (suppressClick && e.detail > 0) {
@@ -166,13 +260,30 @@ export function usePageGestures(
       }
       suppressClick = false;
     }
+    window.addEventListener("scroll-phase", nativePhase);
     surface.addEventListener("wheel", wheel, { passive: false });
     surface.addEventListener("pointerdown", down);
     surface.addEventListener("pointermove", move);
     surface.addEventListener("pointerup", up);
     surface.addEventListener("pointercancel", cancel);
     surface.addEventListener("click", click, true);
+    reset.current = () => {
+      start = undefined;
+      scrolling = false;
+      pending = distance = side = 0;
+      window.clearTimeout(timer);
+      if (settle) {
+        settle.onfinish = null;
+        settle.cancel();
+      }
+      settle = undefined;
+      track.style.transform = "";
+      setPreview(undefined);
+    };
     return () => {
+      reset.current();
+      reset.current = () => {};
+      window.removeEventListener("scroll-phase", nativePhase);
       surface.removeEventListener("wheel", wheel);
       surface.removeEventListener("pointerdown", down);
       surface.removeEventListener("pointermove", move);
@@ -181,5 +292,5 @@ export function usePageGestures(
       surface.removeEventListener("click", click, true);
     };
   }, [active, horizontalOnly]);
-  return ref;
+  return { ref, preview };
 }

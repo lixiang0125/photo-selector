@@ -1,6 +1,6 @@
 import ExifPanel from "./ExifPanel";
 import { t } from "./i18n";
-import { bounce, slide, usePageGestures } from "./usePageGestures";
+import { slide, usePageGestures } from "./usePageGestures";
 import { useLayoutEffect, useRef, useState } from "react";
 import {
   ChevronLeft,
@@ -16,6 +16,8 @@ import { Photo, url } from "./images";
 export default function Viewer({
   photo,
   index,
+  photos,
+  thumbnail,
   active,
   close,
   step,
@@ -28,6 +30,8 @@ export default function Viewer({
 }: {
   photo: Photo;
   index: number;
+  photos: Photo[];
+  thumbnail: (photo: Photo) => string;
   active: boolean;
   close: () => void;
   step: (n: number) => void;
@@ -45,6 +49,7 @@ export default function Viewer({
   const pane = useRef<HTMLDivElement>(null);
   const drag = useRef<number[]>([]);
   const outgoing = useRef<HTMLDivElement>(null);
+  const swipedTo = useRef<Photo | undefined>(undefined);
   const [frame, setFrame] = useState<{
     photo: Photo;
     index: number;
@@ -56,11 +61,14 @@ export default function Viewer({
     setFrame({
       photo,
       index,
-      previous: dimensions
-        ? { photo: frame.photo, dimensions }
-        : returning
+      previous:
+        swipedTo.current === photo
           ? undefined
-          : frame.previous,
+          : dimensions
+            ? { photo: frame.photo, dimensions }
+            : returning
+              ? undefined
+              : frame.previous,
       direction: Math.sign(index - frame.index),
     });
     setDimensions(returning ? frame.previous?.dimensions : undefined);
@@ -68,15 +76,20 @@ export default function Viewer({
     setZoom(false);
   }
 
-  const stage = usePageGestures(
+  const { ref: stage, preview } = usePageGestures(
     active && !zoom,
+    index,
+    photos.length,
     (n) => {
-      if ((n < 0 ? atStart : atEnd) && stage.current) {
-        bounce(stage.current, n, "X");
-      } else step(n);
+      swipedTo.current = photos[index + n];
+      step(n);
     },
     true,
   );
+  useLayoutEffect(() => {
+    swipedTo.current = undefined;
+  }, [photo]);
+  const neighbor = preview && photos[index + preview.direction];
 
   // Keep the decoded image mounted until the next JPEG is ready.
   useLayoutEffect(() => {
@@ -144,80 +157,109 @@ export default function Viewer({
         </button>
       </header>
       <div className="stage" ref={stage}>
-        <div
-          key={photo.id}
-          className={"pane " + (zoom ? "zoom" : "")}
-          ref={pane}
-          onPointerDown={(e) => {
-            if (!e.isPrimary || e.button !== 0) return;
-            drag.current = [e.clientX, e.clientY];
-            e.currentTarget.setPointerCapture(e.pointerId);
-          }}
-          onPointerMove={(e) => {
-            if (zoom && e.buttons === 1)
-              e.currentTarget.scrollBy(-e.movementX, -e.movementY);
-          }}
-          onPointerUp={(e) => {
-            if (
-              !e.isPrimary ||
-              e.button !== 0 ||
-              !loaded ||
-              Math.hypot(
-                e.clientX - drag.current[0],
-                e.clientY - drag.current[1],
-              ) > 4
-            )
-              return;
-            const rect = e.currentTarget
-              .querySelector("img")!
-              .getBoundingClientRect();
-            magnify(
-              (e.clientX - rect.x) / rect.width,
-              (e.clientY - rect.y) / rect.height,
-            );
-          }}
-        >
-          {bad ? (
-            t("readError")
-          ) : (
-            <img
-              src={url(photo.id, 0, false)}
-              draggable={false}
-              onLoad={(e) =>
-                setDimensions([
-                  e.currentTarget.naturalWidth,
-                  e.currentTarget.naturalHeight,
-                ])
-              }
-              onError={() => setBad(true)}
-              alt={photo.name}
-              style={
-                zoom
-                  ? {
-                      width: "auto",
-                      height: "auto",
-                      zoom: 1 / devicePixelRatio,
-                    }
-                  : undefined
-              }
-            />
-          )}
-          {!loaded && !bad && <span className="loading">{t("loading")}</span>}
-        </div>
-        {frame.previous && (
+        <div className="track">
           <div
-            key={frame.previous.photo.id}
-            className="previous-photo"
-            ref={outgoing}
-            inert
+            key={photo.id}
+            className={"pane " + (zoom ? "zoom" : "")}
+            ref={pane}
+            onPointerDown={(e) => {
+              if (!e.isPrimary || e.button !== 0) return;
+              drag.current = [e.clientX, e.clientY];
+              e.currentTarget.setPointerCapture(e.pointerId);
+            }}
+            onPointerMove={(e) => {
+              if (
+                Math.hypot(
+                  e.clientX - drag.current[0],
+                  e.clientY - drag.current[1],
+                ) > 4
+              )
+                drag.current[2] = 1;
+              if (zoom && e.buttons === 1)
+                e.currentTarget.scrollBy(-e.movementX, -e.movementY);
+            }}
+            onPointerUp={(e) => {
+              if (
+                !e.isPrimary ||
+                e.button !== 0 ||
+                !loaded ||
+                drag.current[2] ||
+                Math.hypot(
+                  e.clientX - drag.current[0],
+                  e.clientY - drag.current[1],
+                ) > 4
+              )
+                return;
+              const rect = e.currentTarget
+                .querySelector("img")!
+                .getBoundingClientRect();
+              magnify(
+                (e.clientX - rect.x) / rect.width,
+                (e.clientY - rect.y) / rect.height,
+              );
+            }}
           >
-            <img
-              src={url(frame.previous.photo.id, 0, false)}
-              draggable={false}
-              alt=""
-            />
+            {bad ? (
+              t("readError")
+            ) : (
+              <img
+                src={url(photo.id, 0, false)}
+                draggable={false}
+                onLoad={(e) =>
+                  setDimensions([
+                    e.currentTarget.naturalWidth,
+                    e.currentTarget.naturalHeight,
+                  ])
+                }
+                onError={() => setBad(true)}
+                alt={photo.name}
+                style={
+                  zoom
+                    ? {
+                        width: "auto",
+                        height: "auto",
+                        zoom: 1 / devicePixelRatio,
+                      }
+                    : undefined
+                }
+              />
+            )}
+            {!loaded && !bad && (
+              <>
+                <img
+                  className="fallback"
+                  src={thumbnail(photo)}
+                  alt=""
+                  draggable={false}
+                />
+                <span className="loading">{t("loading")}</span>
+              </>
+            )}
           </div>
-        )}
+          {frame.previous && (
+            <div
+              key={frame.previous.photo.id}
+              className="previous-photo"
+              ref={outgoing}
+              inert
+            >
+              <img
+                src={url(frame.previous.photo.id, 0, false)}
+                draggable={false}
+                alt=""
+              />
+            </div>
+          )}
+          {neighbor && (
+            <div
+              className="neighbor"
+              inert
+              style={{ transform: `translateX(${preview.direction * 100}%)` }}
+            >
+              <img src={thumbnail(neighbor)} alt="" draggable={false} />
+            </div>
+          )}
+        </div>
       </div>
       {showExif && (
         <ExifPanel

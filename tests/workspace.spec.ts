@@ -230,46 +230,83 @@ test("touch swipe advances a page without selecting a photo", async ({
   await expect(page.locator(".selection span")).toHaveText("已标记 0 张");
 });
 
-test("slides along the gesture axis and springs back at both edges", async ({
+test("trackpad contact holds position until release and ignores momentum", async ({
   page,
 }) => {
   const grid = page.locator(".grid");
-  const frames = (x: number, y: number) =>
-    grid.evaluate(
-      (el, [deltaX, deltaY]) => {
-        el.dispatchEvent(
-          new WheelEvent("wheel", {
-            deltaX,
-            deltaY,
-            bubbles: true,
-            cancelable: true,
-          }),
-        );
-        return el
-          .firstElementChild!.getAnimations()
-          .map((a) =>
-            (a.effect as KeyframeEffect).getKeyframes().map((k) => k.transform),
-          );
-      },
-      [x, y],
+  const phase = (detail: string) =>
+    page.evaluate(
+      (detail) =>
+        window.dispatchEvent(new CustomEvent("scroll-phase", { detail })),
+      detail,
     );
-  expect(await frames(-90, 0)).toEqual([
-    ["translateX(0px)", "translateX(26px)", "translateX(0px)"],
-  ]);
-  expect(await frames(0, 90)).toContainEqual([
-    "translateY(100%)",
-    "translateY(0%)",
-  ]);
+  const wheel = (deltaY: number) =>
+    grid.dispatchEvent("wheel", { deltaY, bubbles: true, cancelable: true });
+  const track = grid.locator(".track");
+  await phase("contact");
+  await wheel(90);
+  await expect(track).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, -90)");
+  await wheel(-70);
+  await phase("end");
+  await wheel(200);
+  await expect(track).toHaveCSS("transform", "none");
+  await expect(page.locator(".pager b")).toHaveText("1 / 3");
+  await phase("contact");
+  await wheel(100);
+  await phase("cancel");
+  await expect(track).toHaveCSS("transform", "none");
+  await expect(page.locator(".pager b")).toHaveText("1 / 3");
+  await phase("contact");
+  await wheel(110);
+  await phase("end");
   await expect(page.locator(".pager b")).toHaveText("2 / 3");
-  await page.keyboard.press("End");
-  await expect(grid.locator(".outgoing")).toHaveCount(0);
-  expect(await frames(0, 90)).toEqual([
-    ["translateY(0px)", "translateY(-26px)", "translateY(0px)"],
-  ]);
-  await expect(page.locator(".pager b")).toHaveText("3 / 3");
   await page.emulateMedia({ reducedMotion: "reduce" });
-  expect(await frames(-90, 0)).toEqual([]);
-  await expect(page.locator(".pager b")).toHaveText("2 / 3");
+  await phase("contact");
+  await wheel(100);
+  await phase("end");
+  await expect(page.locator(".pager b")).toHaveText("3 / 3");
+  await phase("contact");
+  await wheel(100);
+  await phase("end");
+  await expect(track).toHaveCSS("transform", "none");
+  await expect(page.locator(".pager b")).toHaveText("3 / 3");
+});
+
+test("grid and viewer follow the pointer before release, including reversal", async ({
+  page,
+}) => {
+  for (const viewer of [false, true]) {
+    if (viewer) await page.locator(".tile").first().dblclick();
+    const surface = page.locator(viewer ? ".stage" : ".grid");
+    const current = surface.locator(viewer ? ".pane" : ".sheet").first();
+    const neighbor = surface.locator(viewer ? ".neighbor" : ".sheet[inert]");
+    const label = page.locator(viewer ? ".viewer strong" : ".pager b");
+    const initial = viewer ? "DSC9.JPG" : "1 / 3";
+    const start = (await current.boundingBox())!;
+    await page.mouse.move(640, 340);
+    await page.mouse.down();
+    await page.mouse.move(520, 340);
+    await expect
+      .poll(async () => (await current.boundingBox())!.x)
+      .toBe(start.x - 120);
+    await expect
+      .poll(async () => (await neighbor.boundingBox())!.x)
+      .toBe(start.x + start.width - 120);
+    await expect(label).toHaveText(initial);
+    await page.mouse.move(640, 340);
+    await page.mouse.up();
+    await expect(label).toHaveText(initial);
+    await expect(page.locator(".pane.zoom")).toHaveCount(0);
+    await page.mouse.down();
+    await page.mouse.move(440, 340);
+    await expect
+      .poll(async () => (await current.boundingBox())!.x)
+      .toBe(start.x - 200);
+    await expect(label).toHaveText(initial);
+    await page.mouse.up();
+    await expect(label).toHaveText(viewer ? "DSC10.JPG" : "2 / 3");
+    await expect(neighbor).toHaveCount(0);
+  }
 });
 
 test("two fast flicks advance twice in both grid and viewer", async ({
@@ -291,11 +328,10 @@ test("two fast flicks advance twice in both grid and viewer", async ({
     const result = page.locator(
       selector === ".grid" ? ".pager b" : ".viewer strong",
     );
-    await flick(selector, [55, 95, 70, 30, 12, 4]);
-    await expect(result).toHaveText(
-      selector === ".grid" ? "2 / 3" : "DSC1.JPG",
+    await flick(
+      selector,
+      [55, 95, 70, 30, 12, 4, 11, 28, 58, 80, 45, 21, 8, 3],
     );
-    await flick(selector, [11, 28, 58, 80, 45, 21, 8, 3]);
     await expect(result).toHaveText(
       selector === ".grid" ? "3 / 3" : "DSC2.JPG",
     );
@@ -337,12 +373,12 @@ test("viewer slides, reverses and bounces at both ends of review", async ({
           ),
       );
   await drag(110);
-  expect(await shift(".stage")).toContain("translateX(26px)");
+  expect(await shift(".stage .track")).toContain("translateX(110px)");
   await drag(-110);
   await expect(page.locator(".viewer strong")).toHaveText("DSC1.JPG");
-  await expect.poll(() => shift(".pane")).toContain("translateX(100%)");
+
   await drag(-110);
-  expect(await shift(".stage")).toContain("translateX(-26px)");
+  expect(await shift(".stage .track")).toContain("translateX(-110px)");
   await drag(110);
   await expect(page.locator(".viewer strong")).toHaveText("DSC0.JPG");
   await expect(page.locator(".previous-photo")).toHaveCount(0);
