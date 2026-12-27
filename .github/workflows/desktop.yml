@@ -3,14 +3,14 @@ on: [push, workflow_dispatch]
 permissions:
   contents: read
 concurrency:
-  group: desktop-${{ github.ref }}
+  group: desktop-v1-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   desktop:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        os: [macos-15, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -29,10 +29,18 @@ jobs:
         if: runner.os == 'Windows'
       - run: npm run tauri build -- --bundles app
         if: runner.os == 'macOS'
+      - name: Preserve macOS bundle permissions
+        if: runner.os == 'macOS'
+        run: ditto -c -k --keepParent 'src-tauri/target/release/bundle/macos/Photo Selector.app' Photo-Selector-macOS.zip
       - uses: actions/upload-artifact@v4
         with:
           name: photo-selector-${{ runner.os }}
           path: |
             src-tauri/target/release/bundle/nsis/*.exe
-            src-tauri/target/release/bundle/macos/*.app
+            Photo-Selector-macOS.zip
           if-no-files-found: error
+
+      - name: Test the Windows WebView2 app on a disposable 66 MP roll
+        if: runner.os == 'Windows'
+        timeout-minutes: 5
+        run: node tests/windows-smoke.mjs

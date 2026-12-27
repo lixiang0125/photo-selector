@@ -1,0 +1,88 @@
+import { test, expect } from "@playwright/test";
+test("keyboard review, mixed orientations, confirmation, stable paging and restoration", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const w = window as any;
+    w.__TAURI_INTERNALS__ = {
+      metadata: {
+        currentWindow: { label: "main" },
+        currentWebview: { label: "main" },
+      },
+      transformCallback: () => 1,
+      convertFileSrc: (id: string) => "/fixture/" + id,
+      invoke: async (cmd: string, args: any) => {
+        switch (cmd) {
+          case "plugin:dialog|open":
+            return "/Photos";
+          case "open_folder":
+            return {
+              root: "/Photos",
+              errors: [],
+              orphan: 0,
+              photos: Array.from({ length: 23 }, (_, i) => ({
+                id: String(i),
+                name: "DSC" + i + ".JPG",
+                paired: i !== 4,
+                bytes: 40000000,
+                conflict: false,
+              })),
+            };
+          case "session":
+            return args.data
+              ? localStorage.setItem("saved", args.data)
+              : localStorage.getItem("saved");
+          case "process":
+            w.done = args.ids;
+            return { done: args.ids };
+        }
+      },
+    };
+    w.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} };
+  });
+  await page.route("**/fixture/**", (r) => {
+    const i = Number(r.request().url().split("/")[4]);
+    const [w, h] = i % 2 ? [400, 600] : [600, 400];
+    return r.fulfill({
+      contentType: "image/svg+xml",
+      body:
+        '<svg xmlns="http://www.w3.org/2000/svg" width="' +
+        w +
+        '" height="' +
+        h +
+        '"><rect width="100%" height="100%" fill="#466057"/></svg>',
+    });
+  });
+  await page.goto("/");
+  await page.getByText("选择文件夹").click();
+  await expect(page.locator(".frame img")).toHaveCount(9);
+  await expect(page.locator(".frame img").first()).toHaveCSS(
+    "object-fit",
+    "contain",
+  );
+  const press = (key: string) => page.keyboard.press(key);
+  await press("2");
+  await press("ArrowRight");
+  await press("4");
+  await expect(page.locator(".selection b")).toHaveText("2");
+  await page.reload();
+  await expect(page.locator(".selection b")).toHaveText("2");
+  await expect(page.locator(".pager b")).toHaveText("2 / 3");
+  await page.getByText("复核 2").click();
+  await expect(page.locator(".tile")).toHaveCount(2);
+  await page.locator(".tile").first().dblclick();
+  await expect(page.locator(".viewer")).toBeVisible();
+  await page.getByText("100%").click();
+  await expect(page.locator(".pane")).toHaveClass(/zoom/);
+  await press("Escape");
+  await press("Delete");
+  await expect(page.getByText("共 4 个文件")).toBeVisible();
+  await press("Escape");
+  await expect(page.locator("dialog")).not.toBeVisible();
+  await press("Delete");
+  await page.getByText("确认移入回收站").click();
+  await expect(page.locator(".hole")).toHaveCount(1);
+  expect(await page.evaluate(() => (window as any).done)).toEqual(["1", "12"]);
+  await press("ArrowRight");
+  await expect(page.locator(".tile")).toHaveCount(5);
+});
