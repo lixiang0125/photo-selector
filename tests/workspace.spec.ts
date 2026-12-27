@@ -271,3 +271,81 @@ test("slides along the gesture axis and springs back at both edges", async ({
   expect(await frames(-90, 0)).toEqual([]);
   await expect(page.locator(".pager b")).toHaveText("2 / 3");
 });
+
+test("two fast flicks advance twice in both grid and viewer", async ({
+  page,
+}) => {
+  const flick = (selector: string, deltas: number[]) =>
+    page.locator(selector).evaluate((el, values) => {
+      for (const deltaX of values)
+        el.dispatchEvent(
+          new WheelEvent("wheel", { deltaX, bubbles: true, cancelable: true }),
+        );
+    }, deltas);
+  for (const selector of [".grid", ".stage"]) {
+    if (selector === ".stage") {
+      await page.keyboard.press("Home");
+      await page.locator(".tile").first().dblclick();
+      await expect(page.locator(".pane img")).toBeVisible();
+    }
+    const result = page.locator(
+      selector === ".grid" ? ".pager b" : ".viewer strong",
+    );
+    await flick(selector, [55, 95, 70, 30, 12, 4]);
+    await expect(result).toHaveText(
+      selector === ".grid" ? "2 / 3" : "DSC1.JPG",
+    );
+    await flick(selector, [11, 28, 58, 80, 45, 21, 8, 3]);
+    await expect(result).toHaveText(
+      selector === ".grid" ? "3 / 3" : "DSC2.JPG",
+    );
+  }
+  await expect(page.locator(".previous-photo")).toHaveCount(0);
+  await page.mouse.move(640, 340);
+  await page.mouse.wheel(0, 120);
+  await page.locator(".pane").click();
+  await expect(page.locator(".pane.zoom")).toBeVisible();
+  await page.mouse.wheel(120, 0);
+  await page.mouse.down();
+  await page.mouse.move(430, 340, { steps: 4 });
+  await page.mouse.up();
+  await expect(page.locator(".viewer strong")).toHaveText("DSC2.JPG");
+  await expect(page.locator(".pane.zoom")).toBeVisible();
+});
+
+test("viewer slides, reverses and bounces at both ends of review", async ({
+  page,
+}) => {
+  await page.keyboard.press("1");
+  await page.keyboard.press("2");
+  await page.getByText("复核 2").click();
+  await page.locator(".tile").first().dblclick();
+  const drag = async (dx: number) => {
+    await page.mouse.move(640, 330);
+    await page.mouse.down();
+    await page.mouse.move(640 + dx, 330, { steps: 3 });
+    await page.mouse.up();
+  };
+  const shift = (selector: string) =>
+    page
+      .locator(selector)
+      .evaluate((el) =>
+        el
+          .getAnimations()
+          .flatMap((a) =>
+            (a.effect as KeyframeEffect).getKeyframes().map((k) => k.transform),
+          ),
+      );
+  await drag(110);
+  expect(await shift(".stage")).toContain("translateX(26px)");
+  await drag(-110);
+  await expect(page.locator(".viewer strong")).toHaveText("DSC1.JPG");
+  await expect.poll(() => shift(".pane")).toContain("translateX(100%)");
+  await drag(-110);
+  expect(await shift(".stage")).toContain("translateX(-26px)");
+  await drag(110);
+  await expect(page.locator(".viewer strong")).toHaveText("DSC0.JPG");
+  await expect(page.locator(".previous-photo")).toHaveCount(0);
+  await expect(page.locator(".loading")).toHaveCount(0);
+  await expect(page.locator(".pane.zoom")).toHaveCount(0);
+});

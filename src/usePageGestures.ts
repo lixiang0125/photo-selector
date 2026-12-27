@@ -14,41 +14,63 @@ export function slideGrid(
   sheet.getAnimations().forEach((animation) => animation.cancel());
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
-  if (atEdge) {
-    const shift = (px: number) => ({
-      transform: `translate${axis}(${-direction * px}px)`,
-    });
-    sheet.animate(
-      [
-        { ...shift(0), easing: "ease-out" },
-        { ...shift(26), offset: 0.32, easing: "cubic-bezier(.35,0,.2,1.2)" },
-        shift(0),
-      ],
-      { duration: 270 },
-    );
-    return;
-  }
+  if (atEdge) return bounce(sheet, direction, axis);
 
   // Retain the visible thumbnails while React replaces the contents of the live sheet.
   const previous = sheet.cloneNode(true) as HTMLElement;
   previous.inert = true;
   previous.classList.add("outgoing");
   grid.append(previous);
+  slide(sheet, previous, direction, axis, () => previous.remove());
+}
+
+export function bounce(sheet: Element, direction: number, axis: Axis) {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  sheet.getAnimations().forEach((a) => a.cancel());
+  const shift = (px: number) => ({
+    transform: `translate${axis}(${-direction * px}px)`,
+  });
+  sheet.animate(
+    [
+      { ...shift(0), easing: "ease-out" },
+      { ...shift(26), offset: 0.32, easing: "cubic-bezier(.35,0,.2,1.2)" },
+      shift(0),
+    ],
+    { duration: 270 },
+  );
+}
+
+export function slide(
+  sheet: Element,
+  previous: Element,
+  direction: number,
+  axis: Axis,
+  finish: () => void,
+) {
   const offset = (n: number) => ({
     transform: `translate${axis}(${n * 100}%)`,
   });
   const timing = { duration: 190, easing: "cubic-bezier(.22,.72,.25,1)" };
   sheet.animate([offset(direction), offset(0)], timing);
-  const exit = previous.animate([offset(0), offset(-direction)], timing);
-  exit.onfinish = exit.oncancel = () => previous.remove();
+  const exit = previous.animate([offset(0), offset(-direction)], {
+    ...timing,
+    fill: "forwards",
+  });
+  exit.onfinish = finish;
+  return () => {
+    exit.onfinish = null;
+    exit.cancel();
+    sheet.getAnimations().forEach((a) => a.cancel());
+  };
 }
 
-const idleMs = 160;
+const idleMs = 65;
 const threshold = 48;
 
-export function useGridGestures(
+export function usePageGestures(
   active: boolean,
   turn: (direction: number, axis: Axis) => void,
+  horizontalOnly = false,
 ) {
   const ref = useRef<HTMLDivElement>(null);
   const onTurn = useRef(turn);
@@ -57,11 +79,13 @@ export function useGridGestures(
   }, [turn]);
 
   useLayoutEffect(() => {
-    const grid = ref.current;
-    if (!active || !grid) return;
+    const surface = ref.current;
+    if (!active || !surface) return;
     let last = -Infinity,
       distance = 0,
       direction = 0,
+      peak = 0,
+      previous = 0,
       locked = false;
     function wheel(e: WheelEvent) {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -69,20 +93,23 @@ export function useGridGestures(
       const horizontal = Math.abs(e.deltaX) > Math.abs(e.deltaY);
       const delta = horizontal ? e.deltaX : e.deltaY;
       if (!delta) return;
-      // A trackpad emits a sequence of decaying deltas after fingers lift.
-      // Keep the latch across page renders and release on idle or a deliberate reversal.
+      if (horizontalOnly && !horizontal) return;
       const unit = e.deltaMode === 1 ? 18 : e.deltaMode === 2 ? threshold : 1;
       const amount = delta * unit;
-      if (e.timeStamp - last > idleMs) {
+      const speed = Math.abs(amount);
+      // Two flicks may overlap: a fresh acceleration after a clear decay
+      // restarts accumulation even when momentum events never stopped.
+      const renewed =
+        previous < peak * 0.55 && speed >= Math.max(6, previous * 1.6);
+      const reversed = Math.sign(amount) !== direction && speed >= 8;
+      if (e.timeStamp - last > idleMs || (locked && (renewed || reversed))) {
         locked = false;
-        distance = 0;
+        distance = peak = 0;
       }
       last = e.timeStamp;
-      if (locked) {
-        if (Math.sign(amount) === direction || Math.abs(amount) < 8) return;
-        locked = false;
-        distance = 0;
-      }
+      peak = Math.max(peak, speed);
+      previous = speed;
+      if (locked) return;
       if (distance * amount < 0) distance = 0;
       distance += amount;
       if (Math.abs(distance) < threshold) return;
@@ -125,7 +152,7 @@ export function useGridGestures(
       start = undefined;
       const horizontal = Math.abs(dx) > Math.abs(dy);
       const delta = horizontal ? dx : dy;
-      if (Math.abs(delta) >= threshold)
+      if ((!horizontalOnly || horizontal) && Math.abs(delta) >= threshold)
         onTurn.current(Math.sign(delta), horizontal ? "X" : "Y");
     }
     function cancel() {
@@ -139,20 +166,20 @@ export function useGridGestures(
       }
       suppressClick = false;
     }
-    grid.addEventListener("wheel", wheel, { passive: false });
-    grid.addEventListener("pointerdown", down);
-    grid.addEventListener("pointermove", move);
-    grid.addEventListener("pointerup", up);
-    grid.addEventListener("pointercancel", cancel);
-    grid.addEventListener("click", click, true);
+    surface.addEventListener("wheel", wheel, { passive: false });
+    surface.addEventListener("pointerdown", down);
+    surface.addEventListener("pointermove", move);
+    surface.addEventListener("pointerup", up);
+    surface.addEventListener("pointercancel", cancel);
+    surface.addEventListener("click", click, true);
     return () => {
-      grid.removeEventListener("wheel", wheel);
-      grid.removeEventListener("pointerdown", down);
-      grid.removeEventListener("pointermove", move);
-      grid.removeEventListener("pointerup", up);
-      grid.removeEventListener("pointercancel", cancel);
-      grid.removeEventListener("click", click, true);
+      surface.removeEventListener("wheel", wheel);
+      surface.removeEventListener("pointerdown", down);
+      surface.removeEventListener("pointermove", move);
+      surface.removeEventListener("pointerup", up);
+      surface.removeEventListener("pointercancel", cancel);
+      surface.removeEventListener("click", click, true);
     };
-  }, [active]);
+  }, [active, horizontalOnly]);
   return ref;
 }

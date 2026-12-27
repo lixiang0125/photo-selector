@@ -1,4 +1,4 @@
-import { slideGrid, useGridGestures, type Axis } from "./useGridGestures";
+import { slideGrid, usePageGestures, type Axis } from "./usePageGestures";
 import { currentLanguage, selectLanguage, locales, t, type Key } from "./i18n";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -265,7 +265,7 @@ export default function App() {
     setPage(next);
     focus.current = 0;
   }
-  const gridRef = useGridGestures(
+  const gridRef = usePageGestures(
     !!all.length && !view && !panel && !busy && !drop,
     (direction, axis) => {
       if (!lock.current) turn(page + direction, axis);
@@ -562,7 +562,8 @@ export default function App() {
       ) : null}
       {view && (
         <Viewer
-          key={view.id}
+          index={at}
+          active={!panel && !busy && !drop}
           photo={view}
           showExif={opts.exifExpanded}
           toggleExif={() => option("exifExpanded")}

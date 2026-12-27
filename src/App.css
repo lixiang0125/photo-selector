@@ -440,15 +440,30 @@ input {
   flex-direction: column;
   z-index: 2;
 }
-.pane {
+.stage {
   flex: 1;
   min-height: 0;
+  position: relative;
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: none;
+}
+.pane,
+.previous-photo {
+  position: absolute;
+  inset: 0;
+  background: #000;
   overflow: auto;
   cursor: zoom-in;
   display: flex;
   touch-action: none;
 }
-.pane img {
+.previous-photo {
+  overflow: hidden;
+  pointer-events: none;
+}
+.pane img,
+.previous-photo img {
   max-height: 100%;
   max-width: 100%;
   margin: auto;

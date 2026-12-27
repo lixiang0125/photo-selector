@@ -47,6 +47,15 @@
     await wait("zoom", () => $(".pane.zoom"));
     $(".exif-collapse").click();
     await wait("collapse", () => !$(".exif") && $(".pane.zoom"));
+    $(".viewer header button:nth-last-child(2)").click();
+    await wait("fit", () => !$(".pane.zoom"));
+    $(".stage").dispatchEvent(
+      new WheelEvent("wheel", { deltaX: -90, bubbles: true, cancelable: true }),
+    );
+    await wait(
+      "viewer swipe",
+      () => $(".pane img")?.naturalWidth === 9984 && !$(".previous-photo"),
+    );
     await key("Escape");
     $(".grid").dispatchEvent(
       new WheelEvent("wheel", { deltaX: 90, bubbles: true, cancelable: true }),
