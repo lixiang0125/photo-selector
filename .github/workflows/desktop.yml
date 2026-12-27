@@ -43,6 +43,20 @@ jobs:
             Photo-Selector-macOS.zip
           if-no-files-found: error
 
+      - name: Ensure WebView2 runtime is available on Windows Server
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $runtime = "${env:ProgramFiles(x86)}\Microsoft\EdgeWebView\Application"
+          if (!(Test-Path "$runtime\*\msedgewebview2.exe")) {
+            $installer = Join-Path $env:RUNNER_TEMP 'WebView2Setup.exe'
+            Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $installer
+            $signature = Get-AuthenticodeSignature $installer
+            if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'Microsoft Corporation') { throw 'Unexpected runtime signature' }
+            $setup = Start-Process $installer -ArgumentList '/silent','/install' -PassThru -Wait
+            Write-Output "WebView2 installer exit code $($setup.ExitCode)"
+          }
+          Get-ChildItem "$runtime\*\msedgewebview2.exe"
       - name: Test the Windows WebView2 app on a disposable 66 MP roll
         if: runner.os == 'Windows'
         timeout-minutes: 5

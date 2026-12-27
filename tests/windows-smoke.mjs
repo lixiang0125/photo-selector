@@ -32,6 +32,7 @@ const proc = spawn(
     stdio: "inherit",
   },
 );
+proc.on("exit", (code) => console.log("Photo Selector exit", code));
 let browser;
 try {
   for (let i = 0; i < 60 && !browser; i++) {
@@ -39,7 +40,8 @@ try {
       browser = await chromium.connectOverCDP("http://127.0.0.1:9551", {
         timeout: 2000,
       });
-    } catch {
+    } catch (e) {
+      if (proc.exitCode !== null || i === 59) throw e;
       await delay(500);
     }
   }
