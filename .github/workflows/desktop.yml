@@ -1,12 +1,15 @@
 name: Desktop
-on: [push, workflow_dispatch]
+on:
+  push:
+    paths-ignore: ['**.md', 'LICENSE']
+  workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: desktop-v1-${{ github.ref }}
-  cancel-in-progress: true
 jobs:
   desktop:
+    concurrency:
+      group: desktop-${{ matrix.os }}-${{ github.ref }}
+      cancel-in-progress: true
     strategy:
       fail-fast: false
       matrix:

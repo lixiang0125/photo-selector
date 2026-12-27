@@ -14,7 +14,6 @@ execFileSync(
     "run",
     "--manifest-path",
     "src-tauri/Cargo.toml",
-    "--release",
     "--example",
     "fixtures",
     "--",
