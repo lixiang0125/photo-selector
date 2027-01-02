@@ -28,9 +28,9 @@ test("add folders across drives, share one branch and browse in place", async ({
           w.opened = args;
           return { root: args.root, errors: [], orphan: 0, photos: [] };
         }
-        if (cmd === "share_photo") {
+        if (cmd === "share_photos") {
           w.sharedPhoto = args;
-          if (args.id === "2") throw "文件已变化";
+          if (args.ids.includes("2")) throw "文件已变化";
           return;
         }
         if (cmd === "photo_metadata") return { camera: "Test camera" };
@@ -166,6 +166,35 @@ test("add folders across drives, share one branch and browse in place", async ({
     "aria-current",
     "page",
   );
+  const photos = page.locator(".browsePhotos button");
+  const batch = page.locator(".batchBar");
+  const send = batch.getByRole("button", { name: "分享" });
+  await page.getByText("多选").click();
+  await expect(send).toBeDisabled();
+  await photos.nth(4).click();
+  await photos.nth(0).click();
+  await expect(batch).toContainText("已选 2 张");
+  await expect(page.locator(".viewer")).toHaveCount(0);
+  await send.click();
+  expect(await page.evaluate(() => (window as any).sharedPhoto.ids)).toEqual([
+    "0",
+    "4",
+  ]);
+  await photos.nth(0).click();
+  await expect(photos.nth(0)).toHaveAttribute("aria-pressed", "false");
+  await batch.getByText("全选").click();
+  await expect(batch).toContainText("已选 6 张");
+  await send.click();
+  await expect(page.getByRole("alert")).toHaveText("文件已变化");
+  await batch.getByText("取消全选").click();
+  await expect(send).toBeDisabled();
+  await batch.getByText("取消", { exact: true }).click();
+  await photos.nth(1).click({ modifiers: ["ControlOrMeta"] });
+  await expect(batch).toContainText("已选 1 张");
+  await photos.nth(3).click({ modifiers: ["Shift"] });
+  await expect(batch).toContainText("已选 3 张");
+  await page.keyboard.press("Escape");
+  await expect(batch).toHaveCount(0);
   await page.getByText("DSC00.JPG").click();
   await expect(page.locator(".viewer .pane img").first()).toBeVisible();
   await expect(page.locator(".viewer kbd")).toHaveCount(0);
@@ -174,7 +203,7 @@ test("add folders across drives, share one branch and browse in place", async ({
   const share = page.getByRole("button", { name: "分享", exact: true });
   await share.click();
   const payload = await page.evaluate(() => (window as any).sharedPhoto);
-  expect(payload.id).toBe("1");
+  expect(payload.ids).toEqual(["1"]);
   expect(payload.anchor).toHaveLength(4);
   expect(payload.anchor.every((v: number) => v > 0 && v < 1)).toBe(true);
   await page.keyboard.press("ArrowRight");

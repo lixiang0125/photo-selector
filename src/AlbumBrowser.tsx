@@ -1,6 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import {
   ArrowLeft,
+  Check,
+  ListChecks,
   ChevronRight,
   Folder,
   RefreshCw,
@@ -39,6 +41,8 @@ export default function AlbumBrowser({
   const [error, setError] = useState("");
   const [revision, refresh] = useState(0);
   const [index, setIndex] = useState<number>();
+  const [selection, setSelection] = useState<Set<number> | null>(null);
+  const anchor = useRef<number | undefined>(undefined);
   const top = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let live = true;
@@ -60,48 +64,124 @@ export default function AlbumBrowser({
   }, [relative, revision]);
   const parts = relative.split("/");
   const count = album?.photos.length ?? 0;
+  function cancelSelection() {
+    anchor.current = undefined;
+    setSelection(null);
+  }
+  function selectAll() {
+    setSelection(new Set(Array.from({ length: count }, (_, i) => i)));
+  }
+  function pick(i: number, e: React.MouseEvent) {
+    if (!selection && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
+      setIndex(i);
+      return;
+    }
+    const next = new Set(selection);
+    if (e.shiftKey && anchor.current !== undefined) {
+      for (
+        let j = Math.min(anchor.current, i);
+        j <= Math.max(anchor.current, i);
+        j++
+      )
+        next.add(j);
+    } else {
+      if (next.has(i)) next.delete(i);
+      else next.add(i);
+      anchor.current = i;
+    }
+    setSelection(next);
+  }
+  useEffect(() => {
+    if (!selection) return;
+    function key(e: KeyboardEvent) {
+      if (
+        document.querySelector("dialog[open]") ||
+        e.target instanceof HTMLInputElement
+      )
+        return;
+      if (e.key === "Escape") cancelSelection();
+      else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "a")
+        selectAll();
+      else return;
+      e.preventDefault();
+    }
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [selection, count]);
   const step = (delta: number) =>
     setIndex((i) =>
       i === undefined ? i : Math.min(count - 1, Math.max(0, i + delta)),
     );
   return (
     <div className="albumBrowser" ref={top}>
-      <div className="browseBar">
-        <button title={t("backToLibrary")} onClick={() => navigate(null)}>
-          <ArrowLeft />
-        </button>
-        <div className="albumPath">
-          {[t("photoLibrary"), rootName, ...parts.slice(1)].map((name, i) => (
-            <Fragment key={i}>
-              {i > 0 && <ChevronRight />}
-              {i === parts.length ? (
-                <strong>{name}</strong>
-              ) : (
-                <button
-                  onClick={() =>
-                    navigate(i ? parts.slice(0, i).join("/") : null)
-                  }
-                >
-                  {name}
-                </button>
-              )}
-            </Fragment>
-          ))}
-        </div>
-        {count > 0 && <small>{t("count", { count })}</small>}
-        <button
-          title={t("reloadAlbum")}
-          disabled={!album && !error}
-          onClick={() => refresh((v) => v + 1)}
-        >
-          <RefreshCw />
-        </button>
-        {album && count > 0 && (
-          <button className="primary" onClick={() => load(album.root)}>
-            {t("startSelection")}
+      {selection && album ? (
+        <div className="browseBar batchBar">
+          <button onClick={cancelSelection}>{t("cancel")}</button>
+          <strong aria-live="polite">
+            {t("shareSelected", { count: selection.size })}
+          </strong>
+          <div className="grow" />
+          <button
+            onClick={() => {
+              if (selection.size === count) {
+                anchor.current = undefined;
+                setSelection(new Set());
+              } else selectAll();
+            }}
+          >
+            {t(selection.size === count ? "deselectPhotos" : "selectAllPhotos")}
           </button>
-        )}
-      </div>
+          <SharePhotos
+            batch
+            ids={album.photos
+              .filter((_, i) => selection.has(i))
+              .map((p) => p.id)}
+          />
+        </div>
+      ) : (
+        <div className="browseBar">
+          <button title={t("backToLibrary")} onClick={() => navigate(null)}>
+            <ArrowLeft />
+          </button>
+          <div className="albumPath">
+            {[t("photoLibrary"), rootName, ...parts.slice(1)].map((name, i) => (
+              <Fragment key={i}>
+                {i > 0 && <ChevronRight />}
+                {i === parts.length ? (
+                  <strong>{name}</strong>
+                ) : (
+                  <button
+                    onClick={() =>
+                      navigate(i ? parts.slice(0, i).join("/") : null)
+                    }
+                  >
+                    {name}
+                  </button>
+                )}
+              </Fragment>
+            ))}
+          </div>
+          {count > 0 && <small>{t("count", { count })}</small>}
+          <button
+            title={t("reloadAlbum")}
+            disabled={!album && !error}
+            onClick={() => refresh((v) => v + 1)}
+          >
+            <RefreshCw />
+          </button>
+          {album && count > 0 && (
+            <>
+              <button className="plain" onClick={() => setSelection(new Set())}>
+                <ListChecks />
+                {t("multiSelect")}
+              </button>
+              <button className="primary" onClick={() => load(album.root)}>
+                {t("startSelection")}
+              </button>
+            </>
+          )}
+        </div>
+      )}
       {error ? (
         <p role="alert">{error}</p>
       ) : !album ? (
@@ -115,6 +195,7 @@ export default function AlbumBrowser({
                 <button
                   key={name}
                   title={name}
+                  disabled={!!selection}
                   onClick={() => navigate([...parts, name].join("/"))}
                 >
                   <Folder />
@@ -131,7 +212,8 @@ export default function AlbumBrowser({
               <button
                 key={photo.id}
                 title={photo.name}
-                onClick={() => setIndex(i)}
+                aria-pressed={selection?.has(i)}
+                onClick={(e) => pick(i, e)}
               >
                 <img
                   loading="lazy"
@@ -143,6 +225,11 @@ export default function AlbumBrowser({
                     e.currentTarget.alt = t("previewError");
                   }}
                 />
+                {selection && (
+                  <i className="photoCheck" aria-hidden="true">
+                    {selection.has(i) && <Check />}
+                  </i>
+                )}
                 <span>{photo.name}</span>
               </button>
             ))}
@@ -164,9 +251,9 @@ export default function AlbumBrowser({
             >
               <Viewer
                 toolbar={
-                  <SharePhoto
+                  <SharePhotos
                     key={album.photos[index].id}
-                    id={album.photos[index].id}
+                    ids={[album.photos[index].id]}
                   />
                 }
                 photo={album.photos[index]}
@@ -194,7 +281,13 @@ function openViewer(el: HTMLDialogElement | null) {
   return () => el.close();
 }
 
-function SharePhoto({ id }: { id: string }) {
+function SharePhotos({
+  ids,
+  batch = false,
+}: {
+  ids: string[];
+  batch?: boolean;
+}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -207,8 +300,8 @@ function SharePhoto({ id }: { id: string }) {
     setBusy(true);
     setError("");
     try {
-      await invoke("share_photo", {
-        id,
+      await invoke("share_photos", {
+        ids,
         anchor: [
           left / innerWidth,
           top / innerHeight,
@@ -225,7 +318,8 @@ function SharePhoto({ id }: { id: string }) {
   return (
     <>
       <button
-        disabled={busy}
+        className={batch ? "primary" : undefined}
+        disabled={busy || !ids.length}
         title={t("shareOriginal")}
         onClick={(e) => void share(e.currentTarget)}
       >

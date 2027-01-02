@@ -192,7 +192,7 @@ pub fn builder() -> tauri::Builder<tauri::Wry> {
             manage_library,
             library::browse_album,
             photo_metadata,
-            share::share_photo,
+            share::share_photos,
             set_language,
             startup_folder,
             open_folder,
