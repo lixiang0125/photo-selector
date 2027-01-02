@@ -75,10 +75,11 @@
       () => $(".pane img")?.naturalWidth === 9984 && !$(".previous-photo"),
     );
     await key("Escape");
+    const gridX = $(".grid").getBoundingClientRect().x;
     $(".grid").dispatchEvent(
       new WheelEvent("wheel", { deltaX: 90, bubbles: true, cancelable: true }),
     );
-    if ($(".grid .track").getBoundingClientRect().x !== -90)
+    if ($(".grid .track").getBoundingClientRect().x !== gridX - 90)
       throw Error("Grid did not follow the gesture");
     await wait("second page", () => $(".tile")?.title === "DSC00010.JPG");
     await key("1");

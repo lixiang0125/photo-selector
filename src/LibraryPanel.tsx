@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import {
   Folder,
+  FolderHeart,
   FolderOpen,
   FolderPlus,
   Check,
@@ -89,6 +90,9 @@ export default function LibraryPanel({
   }
   return (
     <div className="library">
+      {data && (!data.root || mode === "switch" || mode === "library") && (
+        <FolderHeart className="collectionMark" />
+      )}
       <h2>{t("photoLibrary")}</h2>
       {data && (
         <fieldset disabled={busy}>

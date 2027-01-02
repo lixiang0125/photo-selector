@@ -5,8 +5,9 @@ import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-dialog";
 import {
-  Aperture,
-  Library,
+  Menu,
+  PanelLeftClose,
+  Images,
   FolderOpen,
   ChevronLeft,
   ChevronRight,
@@ -51,14 +52,7 @@ const shortcutIds = [
   "shortcutExit",
 ] as const;
 type Panel =
-  | "library"
-  | "help"
-  | "settings"
-  | "confirm"
-  | "stats"
-  | "recent"
-  | "error"
-  | null;
+  "help" | "settings" | "confirm" | "stats" | "recent" | "error" | null;
 type Saved = { ids: string[]; anchor?: string; page: number };
 const stored = JSON.parse(localStorage.getItem("options") || "{}");
 const initialRecent: string[] = JSON.parse(
@@ -71,6 +65,13 @@ function edge() {
 }
 let write = Promise.resolve();
 export default function App() {
+  const [collection, setCollection] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuToggle = useRef<HTMLButtonElement>(null);
+  function navigate(next: boolean) {
+    setCollection(next);
+    setMenuOpen(false);
+  }
   const [sharing, setSharing] = useState(false);
   const [language, setLanguage] = useState(currentLanguage);
   async function switchLanguage(value: string) {
@@ -167,6 +168,7 @@ export default function App() {
       const ids = new Set(state.ids);
       const pos = data.photos.findIndex((p) => p.id === state.anchor);
       focus.current = 0;
+      navigate(false);
       setAlbum(data);
       setMarked(
         new Set(
@@ -281,7 +283,13 @@ export default function App() {
     focus.current = 0;
   }
   const { ref: gridRef, preview } = usePageGestures(
-    !!all.length && !view && !panel && !busy && !drop,
+    !collection &&
+      !menuOpen &&
+      !!all.length &&
+      !view &&
+      !panel &&
+      !busy &&
+      !drop,
     page,
     pages,
     (direction) => {
@@ -351,7 +359,23 @@ export default function App() {
   }
   useEffect(() => {
     function key(e: KeyboardEvent) {
-      if (lock.current || panel || e.altKey) return;
+      if (menuOpen) {
+        if (e.key === "Escape") {
+          setMenuOpen(false);
+          menuToggle.current?.focus();
+        }
+        return;
+      }
+      if (
+        lock.current ||
+        panel ||
+        e.altKey ||
+        collection ||
+        (e.key === " " &&
+          e.target instanceof Element &&
+          e.target.closest("nav"))
+      )
+        return;
       const k = e.key.toLowerCase(),
         mod = e.ctrlKey || e.metaKey;
       if (e.repeat && !["arrowleft", "arrowright"].includes(k)) {
@@ -391,13 +415,15 @@ export default function App() {
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   });
-  return (
-    <main>
+  const workspace = (
+    <main inert={menuOpen}>
       <header>
-        <div className="brand">
-          <Aperture />
-        </div>
-        {album && (
+        {(collection || !album) && (
+          <strong className="pageTitle">
+            {t(collection ? "collection" : "selection")}
+          </strong>
+        )}
+        {!collection && album && (
           <>
             <button
               className="folder"
@@ -418,7 +444,7 @@ export default function App() {
           </>
         )}
         <div className="grow" />
-        {album && (
+        {!collection && album && (
           <>
             <div className="tabs">
               <button
@@ -449,24 +475,16 @@ export default function App() {
             </button>
           </>
         )}
-        <button
-          className={[album && "libraryButton", sharing && "lit"]
-            .filter(Boolean)
-            .join(" ")}
-          title={t("photoLibrary")}
-          onClick={() => setPanel("library")}
-        >
-          <Library />
-          {!album && t("photoLibrary")}
-        </button>
-        {album && recent.length > 0 && (
+        {!collection && album && recent.length > 0 && (
           <button title={t("recent")} onClick={() => setPanel("recent")}>
             <Clock3 />
           </button>
         )}
-        <button title={t("helpTip")} onClick={() => setPanel("help")}>
-          <Keyboard />
-        </button>
+        {!collection && (
+          <button title={t("helpTip")} onClick={() => setPanel("help")}>
+            <Keyboard />
+          </button>
+        )}
         <button title={t("settings")} onClick={() => setPanel("settings")}>
           <Settings2 />
         </button>
@@ -474,7 +492,14 @@ export default function App() {
           <Maximize />
         </button>
       </header>
-      {album && all.length ? (
+      {collection ? (
+        <section className="collectionPage">
+          <LibraryPanel
+            notify={setSharing}
+            load={(path) => void load(path, false)}
+          />
+        </section>
+      ) : album && all.length ? (
         <div className="grid" ref={gridRef}>
           <div className="track">
             {[0, ...(preview ? [preview.direction] : [])].map((offset) => (
@@ -567,7 +592,7 @@ export default function App() {
           )}
         </section>
       )}
-      {album && all.length ? (
+      {!collection && album && all.length ? (
         <footer>
           <div className="selection">
             <button title={t("undo")} disabled={!history.length} onClick={undo}>
@@ -639,12 +664,6 @@ export default function App() {
           >
             <X />
           </button>
-          {panel === "library" && (
-            <LibraryPanel
-              notify={setSharing}
-              load={(path) => void load(path, false)}
-            />
-          )}
           {panel === "help" && (
             <>
               <h2>{t("help")}</h2>
@@ -838,5 +857,50 @@ export default function App() {
         </div>
       )}
     </main>
+  );
+  return (
+    <>
+      <nav
+        className="sidebar"
+        aria-label={t("navigation")}
+        data-expanded={menuOpen}
+        inert={!!view || !!busy || drop}
+      >
+        <div className="sidebarTop">
+          <button
+            ref={menuToggle}
+            title={t(menuOpen ? "collapseMenu" : "expandMenu")}
+            aria-label={t(menuOpen ? "collapseMenu" : "expandMenu")}
+            aria-expanded={menuOpen}
+            aria-controls="destinations"
+            onClick={() => setMenuOpen(!menuOpen)}
+          >
+            {menuOpen ? <PanelLeftClose /> : <Menu />}
+          </button>
+          {menuOpen && <strong>{t("appName")}</strong>}
+        </div>
+        <div id="destinations">
+          <button
+            aria-current={collection ? "page" : undefined}
+            onClick={() => navigate(true)}
+          >
+            <Images />
+            <span>{t("collection")}</span>
+            {sharing && <i title={t("lanShare")} />}
+          </button>
+          <button
+            aria-current={!collection ? "page" : undefined}
+            onClick={() => navigate(false)}
+          >
+            <Grid3X3 />
+            <span>{t("selection")}</span>
+          </button>
+        </div>
+      </nav>
+      {menuOpen && (
+        <div className="menuShade" onClick={() => setMenuOpen(false)} />
+      )}
+      {workspace}
+    </>
   );
 }

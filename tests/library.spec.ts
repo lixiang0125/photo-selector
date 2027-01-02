@@ -43,7 +43,14 @@ test("create a library, share one album, stop and open locally", async ({
     w.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} };
   });
   await page.goto("/");
-  await page.getByTitle("照片库").click();
+  const menu = page.getByRole("navigation");
+  await menu.getByRole("button", { name: "展开菜单" }).click();
+  await menu.getByRole("button", { name: "照片收藏" }).click();
+  await expect(menu.getByRole("button", { name: "照片收藏" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(page.locator("dialog")).not.toBeVisible();
   const choose = (await page.getByText("选择已有文件夹").boundingBox())!;
   const create = page.getByText("新建照片库");
   const box = (await create.boundingBox())!;
@@ -72,6 +79,10 @@ test("create a library, share one album, stop and open locally", async ({
   await expect(page.locator(".lanLink")).toHaveCount(0);
   await page.getByRole("button", { name: "旅行", exact: true }).click();
   await expect(page.locator("dialog")).not.toBeVisible();
+  await expect(menu.getByRole("button", { name: "照片选择" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
   expect(await page.evaluate(() => (window as any).opened)).toEqual({
     root: "/Pictures/照片/旅行",
     recursive: false,

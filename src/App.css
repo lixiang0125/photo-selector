@@ -10,6 +10,7 @@
   background: #141517;
   color-scheme: dark;
   --muted: #93969f;
+  --rail: 84px;
   --line: #303236;
   --accent: #c4ef9a;
   --red: #ff6669;
@@ -27,6 +28,7 @@ p {
   margin: 0;
 }
 main {
+  margin-left: var(--rail);
   display: flex;
   flex-direction: column;
   height: 100vh;
@@ -35,7 +37,6 @@ main {
 header,
 footer,
 button,
-.brand,
 .tabs,
 .pager,
 .selection,
@@ -59,18 +60,6 @@ footer {
 }
 main > header {
   gap: 10px;
-}
-main > header .libraryButton {
-  position: relative;
-  margin-left: 16px;
-}
-main > header .libraryButton::before {
-  content: "";
-  position: absolute;
-  left: -14px;
-  height: 20px;
-  width: 1px;
-  background: #ffffff20;
 }
 @media (max-width: 950px) {
   main > header {
@@ -124,17 +113,97 @@ svg {
   stroke-width: 1.7;
   flex: none;
 }
-.brand {
+.pageTitle {
   font-size: 15px;
-  font-weight: 620;
-  letter-spacing: -0.35px;
-  padding-right: 10px;
+  font-weight: 600;
+  margin-left: 6px;
 }
-.brand svg {
-  width: 24px;
-  height: 24px;
+.sidebar {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: var(--rail);
+  background: #191a1d;
+  border-right: 1px solid var(--line);
+  z-index: 2;
+  transition: width 0.18s ease;
+  overflow: hidden;
+}
+.sidebar[data-expanded="true"] {
+  width: 228px;
+  box-shadow: 12px 0 36px #0003;
+}
+.menuShade {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  background: #05060880;
+}
+.sidebarTop {
+  display: flex;
+  height: 58px;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  gap: 14px;
+  padding-left: calc((var(--rail) - 38px) / 2);
+}
+.sidebarTop button {
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  flex: none;
+}
+.sidebar svg {
+  width: 20px;
+  height: 20px;
+}
+#destinations {
+  white-space: nowrap;
+  display: grid;
+  gap: 12px;
+  padding: 18px 8px;
+}
+#destinations button {
+  position: relative;
+  padding: 10px 0;
+  height: 68px;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 12px;
+  color: #b3b6bd;
+  border-radius: 10px;
+}
+#destinations button:hover {
+  color: white;
+}
+#destinations button[aria-current] {
+  background: #c4ef9a15;
   color: var(--accent);
-  stroke-width: 2;
+}
+#destinations i {
+  width: 6px;
+  height: 6px;
+  background: var(--accent);
+  border-radius: 50%;
+  position: absolute;
+  top: 10px;
+  right: 13px;
+}
+.sidebar[data-expanded="true"] #destinations button {
+  padding-inline: 22px;
+  flex-direction: row;
+  gap: 16px;
+  font-size: 14px;
+  height: 50px;
+  justify-content: flex-start;
+}
+.sidebar[data-expanded="true"] #destinations i {
+  top: 22px;
+  right: 20px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar {
+    transition: none;
+  }
 }
 .grow {
   flex: 1;

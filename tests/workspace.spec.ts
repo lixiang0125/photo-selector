@@ -13,6 +13,14 @@ test.beforeEach(async ({ page }) => {
         switch (cmd) {
           case "plugin:dialog|open":
             return "/Photos";
+          case "manage_library":
+            return {
+              root: "/Photos",
+              albums: [],
+              addresses: [],
+              code: null,
+              sharing: false,
+            };
           case "open_folder":
             return {
               root: "/Photos",
@@ -384,4 +392,43 @@ test("viewer slides, reverses and bounces at both ends of review", async ({
   await expect(page.locator(".previous-photo")).toHaveCount(0);
   await expect(page.locator(".loading")).toHaveCount(0);
   await expect(page.locator(".pane.zoom")).toHaveCount(0);
+});
+
+test("the left menu preserves selection and isolates collection shortcuts", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 840, height: 560 });
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("2");
+  const grid = page.locator(".grid");
+  const before = await grid.boundingBox();
+  const menu = page.getByRole("navigation");
+  await menu.getByRole("button", { name: "展开菜单" }).click();
+  await expect(menu).toHaveCSS("width", "228px");
+  expect(await grid.boundingBox()).toEqual(before);
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Escape");
+  await expect(menu.getByRole("button", { name: "展开菜单" })).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+  await menu.getByText("照片收藏").click();
+  await expect(grid).toHaveCount(0);
+  await page.getByText("新建相册").click();
+  const input = page.getByPlaceholder("相册名称");
+  await input.pressSequentially("2027 f");
+  await input.press("Backspace");
+  await expect(input).toHaveValue("2027 ");
+  await expect(page.locator("dialog")).not.toBeVisible();
+  await menu.getByText("照片选择").click();
+  await expect(page.locator(".pager b")).toHaveText("2 / 3");
+  await expect(page.locator(".tile.marked")).toHaveAttribute(
+    "title",
+    "DSC10.JPG",
+  );
+  await expect(page.locator(".frame img")).toHaveCount(9);
+  await menu.getByRole("button", { name: "展开菜单" }).click();
+  await page.mouse.click(650, 300);
+  await expect(menu.getByRole("button", { name: "展开菜单" })).toBeVisible();
+  await expect(page.locator(".tile.marked")).toHaveCount(1);
 });

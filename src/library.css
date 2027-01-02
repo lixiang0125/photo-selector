@@ -1,13 +1,33 @@
-dialog:has(.library) {
-  width: min(572px, 92vw);
-  box-shadow: 0 24px 80px #0007;
+.collectionPage {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: clamp(28px, 5vw, 72px);
 }
-dialog:has(.setup) {
-  width: min(480px, 92vw);
+.library {
+  width: min(100%, 960px);
+  margin: 0 auto;
+}
+.collectionPage:has(.setup) {
+  display: grid;
+  align-items: center;
+  padding-bottom: 12vh;
+}
+.library:has(.setup) {
+  max-width: 460px;
+  text-align: center;
 }
 .library h2 {
-  margin-bottom: 20px;
+  font-size: 24px;
+  margin: 0 0 22px;
 }
+.library:has(.setup) h2 {
+  margin-bottom: 12px;
+}
+.setupActions {
+  justify-content: center;
+}
+
 .library fieldset {
   padding: 0;
   margin: 0;
@@ -41,9 +61,7 @@ dialog:has(.setup) {
   min-height: 40px;
   padding: 0 16px;
 }
-.setupActions button:last-child:not(:has(svg)) {
-  margin-left: auto;
-}
+
 .setupActions button:has(svg):not(.primary),
 .libraryRoot button,
 .library form button[type="button"],
@@ -56,7 +74,7 @@ dialog:has(.setup) {
 }
 .libraryRoot {
   gap: 10px;
-  padding-bottom: 18px;
+  padding-bottom: 22px;
   border-bottom: 1px solid #ffffff12;
 }
 .libraryRoot > svg,
@@ -79,7 +97,7 @@ dialog:has(.setup) {
   width: 36px;
 }
 .albumHead {
-  margin: 16px 0 8px;
+  margin: 22px 0 8px;
 }
 .albumHead strong,
 .lanHead strong {
@@ -99,16 +117,14 @@ dialog:has(.setup) {
   flex: none;
 }
 .albumRows {
-  max-height: 31vh;
-  overflow: auto;
-  scrollbar-width: thin;
+  min-width: 0;
 }
 .albumRows p {
   text-align: center;
   margin: 22px 0 30px;
 }
 .albumRow {
-  padding: 7px 0;
+  padding: 10px 0;
 }
 .albumRow + .albumRow {
   border-top: 1px solid #ffffff0d;
@@ -178,13 +194,13 @@ dialog:has(.setup) {
   border-color: var(--accent);
 }
 .lan {
-  margin-top: 18px;
-  padding: 18px;
-  background: #17181a;
+  margin-top: 28px;
+  background: #1d1f22;
+  padding: 22px;
+  display: grid;
+  gap: 16px;
   border: 1px solid #ffffff0d;
   border-radius: 12px;
-  display: grid;
-  gap: 12px;
 }
 .lanHead {
   gap: 9px;
@@ -239,32 +255,55 @@ dialog:has(.setup) {
   margin-bottom: 0;
 }
 
-@media (max-height: 690px) {
-  dialog:has(.library) article {
-    padding: 20px 24px;
+.library .collectionMark {
+  width: 64px;
+  height: 64px;
+  color: var(--accent);
+  stroke-width: 1.2;
+  margin-bottom: 20px;
+}
+@media (max-width: 1099px) {
+  .collectionPage {
+    padding: 24px 32px;
   }
   .library h2 {
     margin-bottom: 14px;
   }
   .libraryRoot {
-    padding-bottom: 12px;
+    padding-bottom: 14px;
   }
-  .albumHead,
-  .library form {
-    margin: 10px 0;
+  .albumHead {
+    margin-top: 14px;
   }
   .albumRow {
-    padding: 4px 0;
-  }
-  .albumRows {
-    max-height: 22vh;
+    padding: 6px 0;
   }
   .lan {
-    margin-top: 12px;
-    padding: 12px 16px;
-    gap: 8px;
+    margin-top: 18px;
+    padding: 16px;
+    gap: 10px;
   }
-  .lanCode + p {
-    padding-top: 8px;
+}
+@media (min-width: 1100px) {
+  .library fieldset:has(.lan) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 388px;
+    column-gap: 36px;
+    align-items: start;
+    grid-template-rows: auto auto auto 1fr;
+  }
+  .libraryRoot {
+    grid-column: 1/-1;
+  }
+  .albumHead,
+  .library form,
+  .albumRows {
+    grid-column: 1;
+  }
+  .lan {
+    grid-column: 2;
+    grid-row: 2 / span 3;
+    position: sticky;
+    top: 20px;
   }
 }
