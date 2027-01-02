@@ -200,6 +200,12 @@ test("add folders across drives, share one branch and browse in place", async ({
   await expect(page.locator(".viewer kbd")).toHaveCount(0);
   await page.keyboard.press("ArrowRight");
   await expect(page.locator(".viewer header strong")).toHaveText("DSC01.JPG");
+  await page.getByTitle("调光", { exact: true }).click();
+  const exposure = page.getByRole("slider", { name: "曝光" });
+  await exposure.fill("1.5");
+  await exposure.press("ArrowLeft");
+  await expect(exposure).toHaveValue("1.4");
+  await expect(page.locator(".viewer header strong")).toHaveText("DSC01.JPG");
   const share = page.getByRole("button", { name: "分享", exact: true });
   await share.click();
   const payload = await page.evaluate(() => (window as any).sharedPhoto);

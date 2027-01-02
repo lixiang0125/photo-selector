@@ -1,3 +1,4 @@
+import { LightFilter, LightControls, type Light } from "./PreviewLight";
 import ExifPanel from "./ExifPanel";
 import { t } from "./i18n";
 import { slide, usePageGestures } from "./usePageGestures";
@@ -8,6 +9,7 @@ import {
   ChevronDown,
   ChevronUp,
   Maximize,
+  Sun,
   ZoomIn,
   X,
 } from "lucide-react";
@@ -44,6 +46,17 @@ export default function Viewer({
   showExif: boolean;
   toggleExif: () => void;
 }) {
+  const [lightOpen, setLightOpen] = useState(false);
+  const [adjustments, setAdjustments] = useState(
+    () => new Map<string, Light>(),
+  );
+  const light = adjustments.get(photo.id);
+  function adjust(value: Light) {
+    const next = new Map(adjustments);
+    if (value.exposure || value.shadows) next.set(photo.id, value);
+    else next.delete(photo.id);
+    setAdjustments(next);
+  }
   const [zoom, setZoom] = useState(false);
   const [bad, setBad] = useState(false);
   const [dimensions, setDimensions] = useState<[number, number]>();
@@ -93,6 +106,17 @@ export default function Viewer({
   }, [photo]);
   const neighbor = preview && photos[index + preview.direction];
 
+  const previousLight =
+    frame.previous && adjustments.get(frame.previous.photo.id);
+  const neighborLight = neighbor && adjustments.get(neighbor.id);
+
+  // Give each adjustment a fresh filter URL so WebKit repaints even when
+  // a second filter primitive is added while the photo stays stationary.
+  const lightId = (slot: string, value: Light) =>
+    `light-${slot}-${Math.round(value.exposure * 10)}-${value.shadows}`;
+  const filter = (slot: string, value?: Light) =>
+    value ? `url(#${lightId(slot, value)})` : undefined;
+
   // Keep the decoded image mounted until the next JPEG is ready.
   useLayoutEffect(() => {
     if (
@@ -137,6 +161,16 @@ export default function Viewer({
         <strong>{photo.name}</strong>
         <div className="grow" />
         <button
+          aria-expanded={lightOpen}
+          aria-controls={lightOpen ? "preview-light" : undefined}
+          className={light || lightOpen ? "lit" : ""}
+          title={t("lightAdjust")}
+          onClick={() => setLightOpen(!lightOpen)}
+        >
+          <Sun />
+          {t("lightAdjust")}
+        </button>
+        <button
           aria-expanded={showExif}
           aria-controls={showExif ? "exif-details" : undefined}
           title={t(showExif ? "collapseExif" : "expandExif")}
@@ -167,6 +201,7 @@ export default function Viewer({
             key={photo.id}
             className={"pane " + (zoom ? "zoom" : "")}
             ref={pane}
+            style={{ filter: filter("current", light) }}
             onPointerDown={(e) => {
               if (!e.isPrimary || e.button !== 0) return;
               drag.current = [e.clientX, e.clientY];
@@ -246,6 +281,9 @@ export default function Viewer({
               key={frame.previous.photo.id}
               className="previous-photo"
               ref={outgoing}
+              style={{
+                filter: filter("previous", previousLight),
+              }}
               inert
             >
               <img
@@ -259,13 +297,36 @@ export default function Viewer({
             <div
               className="neighbor"
               inert
-              style={{ transform: `translateX(${preview.direction * 100}%)` }}
+              style={{
+                transform: `translateX(${preview.direction * 100}%)`,
+                filter: filter("neighbor", neighborLight),
+              }}
             >
               <img src={thumbnail(neighbor)} alt="" draggable={false} />
             </div>
           )}
         </div>
       </div>
+      <svg className="lightFilters" aria-hidden="true">
+        <defs>
+          {light && (
+            <LightFilter id={lightId("current", light)} light={light} />
+          )}
+          {previousLight && (
+            <LightFilter
+              id={lightId("previous", previousLight)}
+              light={previousLight}
+            />
+          )}
+          {neighborLight && (
+            <LightFilter
+              id={lightId("neighbor", neighborLight)}
+              light={neighborLight}
+            />
+          )}
+        </defs>
+      </svg>
+      {lightOpen && <LightControls light={light} change={adjust} />}
       {showExif && (
         <ExifPanel
           key={photo.id}

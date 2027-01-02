@@ -515,3 +515,76 @@ test("the left menu preserves selection and isolates collection shortcuts", asyn
   await expect(menu.getByRole("button", { name: "展开菜单" })).toBeVisible();
   await expect(page.locator(".tile.marked")).toHaveCount(1);
 });
+
+test("preview light lifts dark tones, preserves highlights and follows each photo only until close", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 840, height: 560 });
+  await page.route("**/fixture/**/0?nocache", (r) =>
+    r.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400"><rect width="300" height="400" fill="#202020"/><rect x="300" width="300" height="400" fill="#ededed"/></svg>',
+    }),
+  );
+  const sample = async () => {
+    const png = await page.screenshot({
+      clip: { x: 380, y: 280, width: 80, height: 2 },
+    });
+    return page.evaluate(
+      async (src) => {
+        const img = new Image();
+        img.src = src;
+        await img.decode();
+        const ctx = document.createElement("canvas").getContext("2d")!;
+        ctx.drawImage(img, 0, 0);
+        return [
+          ctx.getImageData(5, 0, 1, 1).data[0],
+          ctx.getImageData(75, 0, 1, 1).data[0],
+        ];
+      },
+      "data:image/png;base64," + png.toString("base64"),
+    );
+  };
+  await page.locator(".tile").first().dblclick();
+  const toggle = page.getByTitle("调光", { exact: true });
+  const ev = page.getByRole("slider", { name: "曝光" });
+  const shadows = page.getByRole("slider", { name: "阴影" });
+  await toggle.click();
+  await expect(page.getByText("100%")).toBeEnabled();
+  const initial = await sample();
+  expect(initial).toEqual([32, 237]);
+  await shadows.fill("-100");
+  expect((await sample())[0]).toBeLessThan(initial[0]);
+  await shadows.press("End");
+  await expect(shadows).toHaveValue("100");
+  const lifted = await sample();
+  expect(lifted[0]).toBeGreaterThan(60);
+  expect(Math.abs(lifted[1] - initial[1])).toBeLessThanOrEqual(2);
+  await ev.fill("1");
+  await ev.press("ArrowRight");
+  await expect(ev).toHaveValue("1.1");
+  await expect(page.locator(".viewer strong")).toHaveText("DSC0.JPG");
+  expect((await sample())[0]).toBeGreaterThan(lifted[0]);
+  await page.getByText("100%").click();
+  await expect(page.locator(".pane.zoom")).toHaveCount(1);
+  await toggle.click();
+  await expect(shadows).toHaveCount(0);
+  expect((await sample())[0]).toBeGreaterThan(lifted[0]);
+  await page.keyboard.press("ArrowRight");
+  await toggle.click();
+  await expect(shadows).toHaveValue("0");
+  await expect(ev).toHaveValue("0");
+  await page.keyboard.press("ArrowLeft");
+  await expect(ev).toHaveValue("1.1");
+  await expect(shadows).toHaveValue("100");
+  await page.getByTitle("重置调光").click();
+  await expect(ev).toHaveValue("0");
+  await expect(shadows).toHaveValue("0");
+  await expect(page.locator(".previous-photo")).toHaveCount(0);
+  expect(await sample()).toEqual(initial);
+  await ev.fill("2");
+  await page.keyboard.press("Escape");
+  await page.locator(".tile").first().dblclick();
+  await toggle.click();
+  await expect(ev).toHaveValue("0");
+});
