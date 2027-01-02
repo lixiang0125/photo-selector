@@ -1,0 +1,177 @@
+import { invoke } from "@tauri-apps/api/core";
+import { ArrowLeft, ChevronRight, Folder, RefreshCw } from "lucide-react";
+import { Fragment, useEffect, useRef, useState } from "react";
+import { t } from "./i18n";
+import { Album, url } from "./images";
+import Viewer from "./Viewer";
+
+export type BrowserOptions = {
+  cache: boolean;
+  showExif: boolean;
+  toggleExif: () => void;
+  load: (path: string) => void;
+};
+
+type Contents = Album & { folders: string[] };
+// The native preview service retains one browsed album. Keep scans in navigation order.
+let pending = Promise.resolve();
+
+export default function AlbumBrowser({
+  relative,
+  navigate,
+  load,
+  cache,
+  showExif,
+  toggleExif,
+}: BrowserOptions & {
+  relative: string;
+  navigate: (path: string | null) => void;
+}) {
+  const [album, setAlbum] = useState<Contents>();
+  const [error, setError] = useState("");
+  const [revision, refresh] = useState(0);
+  const [index, setIndex] = useState<number>();
+  const top = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    let live = true;
+    top.current?.parentElement?.scrollTo(0, 0);
+    setAlbum(undefined);
+    setError("");
+    pending = pending.then(async () => {
+      if (!live) return;
+      try {
+        const result = await invoke<Contents>("browse_album", { relative });
+        if (live) setAlbum(result);
+      } catch (e) {
+        if (live) setError(String(e));
+      }
+    });
+    return () => {
+      live = false;
+    };
+  }, [relative, revision]);
+  const parts = relative ? relative.split("/") : [];
+  const count = album?.photos.length ?? 0;
+  const step = (delta: number) =>
+    setIndex((i) =>
+      i === undefined ? i : Math.min(count - 1, Math.max(0, i + delta)),
+    );
+  return (
+    <div className="albumBrowser" ref={top}>
+      <div className="browseBar">
+        <button title={t("backToLibrary")} onClick={() => navigate(null)}>
+          <ArrowLeft />
+        </button>
+        <div className="albumPath">
+          {[t("photoLibrary"), ...parts].map((name, i) => (
+            <Fragment key={i}>
+              {i > 0 && <ChevronRight />}
+              {i === parts.length ? (
+                <strong>{name}</strong>
+              ) : (
+                <button onClick={() => navigate(parts.slice(0, i).join("/"))}>
+                  {name}
+                </button>
+              )}
+            </Fragment>
+          ))}
+        </div>
+        {count > 0 && <small>{t("count", { count })}</small>}
+        <button
+          title={t("reloadAlbum")}
+          disabled={!album && !error}
+          onClick={() => refresh((v) => v + 1)}
+        >
+          <RefreshCw />
+        </button>
+        {album && count > 0 && (
+          <button className="primary" onClick={() => load(album.root)}>
+            {t("startSelection")}
+          </button>
+        )}
+      </div>
+      {error ? (
+        <p role="alert">{error}</p>
+      ) : !album ? (
+        <p>{t("scan")}</p>
+      ) : (
+        <>
+          {album.errors.length > 0 && <p role="alert">{album.errors[0]}</p>}
+          {album.folders.length > 0 && (
+            <div className="browseFolders">
+              {album.folders.map((name) => (
+                <button
+                  key={name}
+                  title={name}
+                  onClick={() => navigate([...parts, name].join("/"))}
+                >
+                  <Folder />
+                  <span>{name}</span>
+                  <ChevronRight />
+                </button>
+              ))}
+            </div>
+          )}
+          {!count && !album.folders.length && <p>{t("empty")}</p>}
+          {!!album.orphan && <p>{t("orphanCount", { count: album.orphan })}</p>}
+          <div className="browsePhotos">
+            {album.photos.map((photo, i) => (
+              <button
+                key={photo.id}
+                title={photo.name}
+                onClick={() => setIndex(i)}
+              >
+                <img
+                  loading="lazy"
+                  decoding="async"
+                  draggable={false}
+                  src={url(photo.id, 640, cache)}
+                  alt=""
+                  onError={(e) => {
+                    e.currentTarget.alt = t("previewError");
+                  }}
+                />
+                <span>{photo.name}</span>
+              </button>
+            ))}
+          </div>
+          {index !== undefined && (
+            <dialog
+              className="collectionViewer"
+              ref={openViewer}
+              onCancel={() => setIndex(undefined)}
+              onKeyDown={(e) => {
+                if (e.altKey || e.metaKey || e.ctrlKey) return;
+                if (e.key === "ArrowRight") step(1);
+                else if (e.key === "ArrowLeft") step(-1);
+                else if (e.key === " ") setIndex(undefined);
+                else if (e.key.toLowerCase() === "i" && !e.repeat) toggleExif();
+                else return;
+                e.preventDefault();
+              }}
+            >
+              <Viewer
+                photo={album.photos[index]}
+                index={index}
+                photos={album.photos}
+                thumbnail={(p) => url(p.id, 640, cache)}
+                active
+                close={() => setIndex(undefined)}
+                step={step}
+                atStart={index === 0}
+                atEnd={index === count - 1}
+                showExif={showExif}
+                toggleExif={toggleExif}
+              />
+            </dialog>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+function openViewer(el: HTMLDialogElement | null) {
+  if (!el) return;
+  el.showModal();
+  return () => el.close();
+}

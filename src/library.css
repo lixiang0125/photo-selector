@@ -92,7 +92,7 @@
   user-select: text;
   -webkit-user-select: text;
 }
-.libraryRoot button:has(svg) {
+.libraryRoot button:last-child {
   padding: 0;
   width: 36px;
 }
@@ -340,4 +340,100 @@
 }
 .albumRows ul ul .albumRow {
   padding-block: 5px;
+}
+
+.browseBar,
+.albumPath {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.browseBar {
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 22px;
+}
+.browseBar > button,
+.browseBar small {
+  flex: none;
+  white-space: nowrap;
+}
+.albumPath {
+  flex: 1;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: 5px;
+}
+.albumPath strong,
+.albumPath button {
+  overflow-wrap: anywhere;
+  min-width: 0;
+  max-width: 100%;
+}
+.albumPath button {
+  padding-inline: 5px;
+  color: #b4b6bb;
+}
+.albumPath strong {
+  font-size: 19px;
+}
+.albumPath svg,
+.browseFolders button svg:last-child,
+.browseBar small,
+.albumBrowser p {
+  color: var(--muted);
+}
+.browseFolders,
+.browsePhotos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 18px 12px;
+}
+.browseFolders {
+  margin-bottom: 24px;
+  row-gap: 12px;
+}
+.browseFolders button {
+  justify-content: start;
+  background: #ffffff09;
+  padding: 14px;
+}
+.browseFolders span,
+.browsePhotos span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+.browseFolders button svg:last-child {
+  margin-left: auto;
+}
+.browsePhotos button {
+  padding: 0 0 6px;
+  flex-direction: column;
+  min-width: 0;
+  gap: 8px;
+  font-size: 12px;
+}
+.browsePhotos img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3/2;
+  object-fit: contain;
+  background: #050505;
+  border-radius: 6px;
+}
+.browsePhotos button:hover img {
+  outline: 1px solid var(--accent);
+}
+.albumBrowser > p {
+  margin-bottom: 18px;
+}
+dialog.collectionViewer {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  border: none;
+  border-radius: 0;
 }

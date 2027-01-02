@@ -14,14 +14,7 @@ mod metadata;
 mod preview;
 #[tauri::command]
 async fn photo_metadata(app: AppHandle, id: String) -> Result<metadata::Metadata> {
-    let file = app
-        .state::<Library>()
-        .catalog
-        .read()
-        .unwrap()
-        .get(&id)?
-        .jpg
-        .clone();
+    let file = app.state::<Library>().lookup(&id)?.jpg;
     tauri::async_runtime::spawn_blocking(move || metadata::read(&file))
         .await
         .map_err(|e| e.to_string())?
@@ -38,7 +31,18 @@ use tauri::{AppHandle, Manager};
 #[derive(Default)]
 struct Library {
     catalog: RwLock<Arc<Catalog>>,
+    browsing: RwLock<Catalog>,
     operation: Mutex<()>,
+}
+
+impl Library {
+    // Only preview and EXIF may read from the collection. Actions use catalog alone.
+    fn lookup(&self, id: &str) -> Result<catalog::Photo> {
+        if let Ok(photo) = self.catalog.read().unwrap().get(id) {
+            return Ok(photo.clone());
+        }
+        self.browsing.read().unwrap().get(id).cloned()
+    }
 }
 
 fn cache_dir(app: &AppHandle) -> PathBuf {
@@ -143,49 +147,49 @@ pub fn builder() -> tauri::Builder<tauri::Wry> {
         })
         .register_asynchronous_uri_scheme_protocol("photo", |ctx, request, responder| {
             let app = ctx.app_handle().clone();
-            tauri::async_runtime::spawn_blocking(move || {
-                let result = (|| {
-                    let (id, edge) = request
-                        .uri()
-                        .path()
-                        .trim_start_matches('/')
-                        .split_once('/')
-                        .ok_or(crate::i18n::t("invalidPreview"))?;
-                    let edge = match edge {
-                        "0" => 0,
-                        "640" => 640,
-                        "960" => 960,
-                        "1248" => 1248,
-                        _ => return Err(crate::i18n::t("invalidSize").into()),
-                    };
-                    let photo = app
-                        .state::<Library>()
-                        .catalog
-                        .read()
-                        .unwrap()
-                        .get(id)?
-                        .clone();
-                    preview::load(
-                        &photo,
-                        &cache_dir(&app),
-                        edge,
-                        request.uri().query() != Some("nocache"),
-                    )
-                })();
-                let response = tauri::http::Response::builder()
-                    .header("Cache-Control", "no-store")
-                    .header("Access-Control-Allow-Origin", "*");
-                responder.respond(
-                    match result {
-                        Ok(bytes) => response.header("Content-Type", "image/jpeg").body(bytes),
-                        Err(_) => response.status(404).body(Vec::new()),
-                    }
-                    .unwrap(),
-                );
+            static DECODERS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
+            tauri::async_runtime::spawn(async move {
+                let permit = DECODERS.acquire().await.unwrap();
+                tauri::async_runtime::spawn_blocking(move || {
+                    let _permit = permit;
+                    let result = (|| {
+                        let (id, edge) = request
+                            .uri()
+                            .path()
+                            .trim_start_matches('/')
+                            .split_once('/')
+                            .ok_or(crate::i18n::t("invalidPreview"))?;
+                        let edge = match edge {
+                            "0" => 0,
+                            "640" => 640,
+                            "960" => 960,
+                            "1248" => 1248,
+                            _ => return Err(crate::i18n::t("invalidSize").into()),
+                        };
+                        let photo = app.state::<Library>().lookup(id)?;
+                        preview::load(
+                            &photo,
+                            &cache_dir(&app),
+                            edge,
+                            request.uri().query() != Some("nocache"),
+                        )
+                    })();
+                    let response = tauri::http::Response::builder()
+                        .header("Cache-Control", "no-store")
+                        .header("Access-Control-Allow-Origin", "*");
+                    responder.respond(
+                        match result {
+                            Ok(bytes) => response.header("Content-Type", "image/jpeg").body(bytes),
+                            Err(_) => response.status(404).body(Vec::new()),
+                        }
+                        .unwrap(),
+                    );
+                });
             });
         })
         .invoke_handler(tauri::generate_handler![
             manage_library,
+            library::browse_album,
             photo_metadata,
             set_language,
             startup_folder,

@@ -35,8 +35,8 @@ export default function Viewer({
   active: boolean;
   close: () => void;
   step: (n: number) => void;
-  marked: boolean;
-  toggle: () => void;
+  marked?: boolean;
+  toggle?: () => void;
   atEnd: boolean;
   atStart: boolean;
   showExif: boolean;
@@ -148,13 +148,15 @@ export default function Viewer({
           {zoom ? <Maximize /> : <ZoomIn />}
           {zoom ? t("fit") : t("actual")}
         </button>
-        <button
-          className={marked ? "danger" : "plain"}
-          disabled={photo.conflict}
-          onClick={toggle}
-        >
-          {marked ? t("unmark") : t("mark")} <kbd>{t("key3")}</kbd>
-        </button>
+        {toggle && (
+          <button
+            className={marked ? "danger" : "plain"}
+            disabled={photo.conflict}
+            onClick={toggle}
+          >
+            {marked ? t("unmark") : t("mark")} <kbd>{t("key3")}</kbd>
+          </button>
+        )}
       </header>
       <div className="stage" ref={stage}>
         <div className="track">

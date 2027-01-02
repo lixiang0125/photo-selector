@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import {
+  Images,
   Folder,
   ChevronRight,
   Plus,
@@ -15,6 +16,7 @@ import {
   ExternalLink,
 } from "lucide-react";
 import { t } from "./i18n";
+import AlbumBrowser, { BrowserOptions } from "./AlbumBrowser";
 import "./library.css";
 
 type AlbumNode = {
@@ -43,12 +45,12 @@ export const libraryRequest = (request: Request, expanded?: string[]) =>
   invoke<Status>("manage_library", { request, expanded });
 
 export default function LibraryPanel({
-  load,
   notify,
-}: {
-  load: (path: string) => void;
+  ...options
+}: BrowserOptions & {
   notify: (on: boolean) => void;
 }) {
+  const [browsing, setBrowsing] = useState<string | null>(null);
   const [data, setData] = useState<Status>();
   const [mode, setMode] = useState<"library" | "album" | "switch">();
   const [name, setName] = useState("");
@@ -184,7 +186,7 @@ export default function LibraryPanel({
                 <button
                   className="albumOpen"
                   title={a.path}
-                  onClick={() => load(a.path)}
+                  onClick={() => setBrowsing(key)}
                 >
                   {open ? <FolderOpen /> : <Folder />}
                   <strong>{a.name}</strong>
@@ -224,6 +226,15 @@ export default function LibraryPanel({
       </ul>
     );
   }
+  if (browsing !== null)
+    return (
+      <AlbumBrowser
+        key={browsing}
+        relative={browsing}
+        navigate={setBrowsing}
+        {...options}
+      />
+    );
   return (
     <div className="library">
       {data && (!data.root || mode === "switch" || mode === "library") && (
@@ -263,6 +274,10 @@ export default function LibraryPanel({
                 <span title={data.root}>
                   <bdi dir="ltr">{data.root}</bdi>
                 </span>
+                <button onClick={() => setBrowsing("")}>
+                  <Images />
+                  {t("browsePhotos")}
+                </button>
                 <button
                   onClick={() => {
                     setParent("");

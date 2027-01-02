@@ -496,6 +496,9 @@ export default function App() {
         <section className="collectionPage">
           <LibraryPanel
             notify={setSharing}
+            cache={opts.cache}
+            showExif={opts.exifExpanded}
+            toggleExif={() => option("exifExpanded")}
             load={(path) => void load(path, false)}
           />
         </section>
@@ -718,7 +721,8 @@ export default function App() {
                   checked={opts.recursive}
                   onChange={() => {
                     option("recursive");
-                    if (album) void load(album.root, !opts.recursive);
+                    if (album && !collection)
+                      void load(album.root, !opts.recursive);
                   }}
                 />
               </label>

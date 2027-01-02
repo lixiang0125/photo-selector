@@ -261,10 +261,7 @@ fn albums(
     Ok(rows)
 }
 
-fn update(app: AppHandle, request: Request, expanded: Option<Vec<String>>) -> Result<Status> {
-    let state = app.state::<Mutex<Service>>();
-    let mut service = state.lock().unwrap();
-    let db = database(&app)?;
+fn read_config(db: &rusqlite::Connection) -> Result<Config> {
     let fail = |e: rusqlite::Error| e.to_string();
     db.execute_batch(
         "CREATE TABLE IF NOT EXISTS library(id INTEGER PRIMARY KEY, data TEXT NOT NULL)",
@@ -274,10 +271,42 @@ fn update(app: AppHandle, request: Request, expanded: Option<Vec<String>>) -> Re
         .query_row("SELECT data FROM library WHERE id=1", [], |r| r.get(0))
         .optional()
         .map_err(fail)?;
-    let mut config: Config = match json {
+    let config: Config = match json {
         Some(s) => serde_json::from_str(&s).map_err(|e| e.to_string())?,
         None => Config::default(),
     };
+    Ok(config)
+}
+
+fn browse(config: &Config, relative: &str, state: &crate::Library) -> Result<serde_json::Value> {
+    let (path, _) = config.resolve(relative).ok_or(t("offline"))?;
+    let mut children: Vec<_> = folders(&path)
+        .map_err(|e| e.to_string())?
+        .map(|(name, _)| name)
+        .collect();
+    children.sort_by(|a, b| natord::compare_ignore_case(a, b));
+    let album = crate::catalog::scan(path, false)?;
+    let mut data = serde_json::to_value(&album).map_err(|e| e.to_string())?;
+    data["folders"] = serde_json::json!(children);
+    *state.browsing.write().unwrap() = album;
+    Ok(data)
+}
+
+#[tauri::command]
+pub async fn browse_album(app: AppHandle, relative: String) -> Result<serde_json::Value> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let config = read_config(&database(&app)?)?;
+        browse(&config, &relative, &app.state::<crate::Library>())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+fn update(app: AppHandle, request: Request, expanded: Option<Vec<String>>) -> Result<Status> {
+    let state = app.state::<Mutex<Service>>();
+    let mut service = state.lock().unwrap();
+    let db = database(&app)?;
+    let mut config = read_config(&db)?;
     let refresh = matches!(request, Request::Refresh);
     let changed = !matches!(
         request,
@@ -337,7 +366,7 @@ fn update(app: AppHandle, request: Request, expanded: Option<Vec<String>>) -> Re
             "INSERT OR REPLACE INTO library VALUES(1,?1)",
             [serde_json::to_string(&config).map_err(|e| e.to_string())?],
         )
-        .map_err(fail)?;
+        .map_err(|e| e.to_string())?;
     }
     let mut error = None;
     let sharing = !config.shared.is_empty();
@@ -385,6 +414,35 @@ pub async fn manage_library(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn browse_one_level_without_changing_selection() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let child = create(root, "Trip").unwrap();
+        fs::write(root.join("one.JPG"), b"test").unwrap();
+        fs::write(child.join("two.jpeg"), b"test").unwrap();
+        let config = Config {
+            root: Some(root.to_owned()),
+            ..Default::default()
+        };
+        let state = crate::Library::default();
+        *state.catalog.write().unwrap() =
+            std::sync::Arc::new(crate::catalog::scan(root.to_owned(), false).unwrap());
+        let parent = browse(&config, "", &state).unwrap();
+        assert_eq!(parent["folders"], serde_json::json!(["Trip"]));
+        assert_eq!(parent["photos"].as_array().unwrap().len(), 1);
+        let nested = browse(&config, "Trip", &state).unwrap();
+        let id = nested["photos"][0]["id"].as_str().unwrap();
+        assert_eq!(state.lookup(id).unwrap().jpg.path, child.join("two.jpeg"));
+        assert!(state.catalog.read().unwrap().get(id).is_err());
+        assert!(
+            state
+                .lookup(parent["photos"][0]["id"].as_str().unwrap())
+                .is_ok()
+        );
+        assert!(browse(&config, "Trip/..", &state).is_err());
+    }
 
     #[test]
     fn nested_albums_are_scoped_by_path() {

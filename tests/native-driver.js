@@ -40,6 +40,10 @@
       throw Error("LAN worker failed");
     if ((await library({ action: "stop" })).code)
       throw Error("LAN worker still active");
+    const samples = await invoke("browse_album", { relative: "Samples" });
+    const parent = await invoke("browse_album", { relative: "" });
+    if (!samples.photos.length || !parent.folders.includes("Samples"))
+      throw Error("Album browsing failed");
     const dims = [...document.querySelectorAll(".frame img")]
       .slice(0, 3)
       .map((i) => [i.naturalWidth, i.naturalHeight].join("x"))

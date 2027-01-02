@@ -17,12 +17,27 @@ test("create a library, share one album, stop and open locally", async ({
         currentWindow: { label: "main" },
         currentWebview: { label: "main" },
       },
+      convertFileSrc: (id: string) => "/fixture/" + id,
       transformCallback: () => 1,
       invoke: async (cmd: string, args: any) => {
         if (cmd === "plugin:dialog|open") return "/Pictures";
         if (cmd === "open_folder") {
           w.opened = args;
           return { root: args.root, errors: [], orphan: 0, photos: [] };
+        }
+        if (cmd === "photo_metadata") return { camera: "Test camera" };
+        if (cmd === "browse_album") {
+          const key = args.relative;
+          return {
+            root: [root, key].filter(Boolean).join("/"),
+            folders: albums.filter((a) => a.parent === key).map((a) => a.name),
+            errors: [],
+            orphan: 0,
+            photos: Array.from(
+              { length: key.endsWith("夏天") ? 6 : key ? 0 : 1 },
+              (_, i) => ({ id: String(i), name: "DSC0" + i + ".JPG" }),
+            ),
+          };
         }
         if (cmd !== "manage_library") return;
         const { request: r } = args;
@@ -60,6 +75,12 @@ test("create a library, share one album, stop and open locally", async ({
     };
     w.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} };
   });
+  await page.route("**/fixture/**", (r) =>
+    r.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="600"><rect width="100%" height="100%" fill="#466057"/></svg>',
+    }),
+  );
   await page.goto("/");
   const menu = page.getByRole("navigation");
   await menu.getByRole("button", { name: "展开菜单" }).click();
@@ -116,6 +137,28 @@ test("create a library, share one album, stop and open locally", async ({
     .locator("..")
     .getByRole("button", { name: "夏天", exact: true })
     .click();
+  await expect(page.locator(".browsePhotos button")).toHaveCount(6);
+  await expect(menu.getByRole("button", { name: "照片收藏" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await page.getByText("DSC00.JPG").click();
+  await expect(page.locator(".viewer .pane img").first()).toBeVisible();
+  await expect(page.locator(".viewer kbd")).toHaveCount(0);
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator(".viewer header strong")).toHaveText("DSC01.JPG");
+  await page.keyboard.press("Escape");
+  await page.locator(".albumPath").getByText("旅行").click();
+  await expect(page.locator(".browseFolders button")).toHaveText("夏天");
+  await expect(page.locator(".browsePhotos button")).toHaveCount(0);
+  await page.getByTitle("返回照片库").click();
+  await expect(child).toBeVisible();
+  await page.getByText("浏览照片").click();
+  await expect(page.locator(".browsePhotos button")).toHaveCount(1);
+  await page.locator(".browseFolders").getByText("旅行").click();
+  await page.locator(".browseFolders").getByText("夏天").click();
+  expect(await page.evaluate(() => (window as any).opened)).toBeUndefined();
+  await page.getByText("开始筛选").click();
   await expect(page.locator("dialog")).not.toBeVisible();
   await expect(menu.getByRole("button", { name: "照片选择" })).toHaveAttribute(
     "aria-current",
