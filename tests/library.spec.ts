@@ -83,7 +83,6 @@ test("create a library, share one album, stop and open locally", async ({
   );
   await page.goto("/");
   const menu = page.getByRole("navigation");
-  await expect(menu.locator("[aria-current]")).toHaveCount(0);
   await menu.getByRole("button", { name: "展开菜单" }).click();
   await menu.getByRole("button", { name: "照片收藏" }).click();
   await expect(menu.getByRole("button", { name: "照片收藏" })).toHaveAttribute(
@@ -169,4 +168,38 @@ test("create a library, share one album, stop and open locally", async ({
     root: "/Pictures/照片/旅行/夏天",
     recursive: false,
   });
+});
+
+test("startup focus stays quiet until keyboard navigation", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const w = window as any;
+    w.__TAURI_INTERNALS__ = {
+      metadata: {
+        currentWindow: { label: "main" },
+        currentWebview: { label: "main" },
+      },
+      transformCallback: () => 1,
+      invoke: async () => undefined,
+    };
+    w.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} };
+  });
+  await page.goto("/");
+  const toggle = page.locator(".sidebarTop button");
+  await toggle.focus();
+  await expect(toggle).toBeFocused();
+  await expect(toggle).toHaveCSS("outline-style", "none");
+  await expect(page.locator("#destinations [aria-current]")).toHaveText(
+    "照片选择",
+  );
+  await page.keyboard.press("Tab");
+  const next = page.locator("#destinations button").first();
+  await expect(next).toBeFocused();
+  await expect(next).toHaveCSS("outline-width", "2px");
+  await page.keyboard.press("Shift+Tab");
+  await expect(toggle).toHaveCSS("outline-style", "solid");
+  await page.reload();
+  await toggle.focus();
+  await expect(toggle).toHaveCSS("outline-style", "none");
 });

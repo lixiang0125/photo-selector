@@ -65,12 +65,11 @@ function edge() {
 }
 let write = Promise.resolve();
 export default function App() {
-  const [destination, setDestination] = useState<"collection" | "selection">();
-  const collection = destination === "collection";
+  const [collection, setCollection] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuToggle = useRef<HTMLButtonElement>(null);
-  function navigate(next: "collection" | "selection") {
-    setDestination(next);
+  function navigate(next: boolean) {
+    setCollection(next);
     setMenuOpen(false);
   }
   const [sharing, setSharing] = useState(false);
@@ -148,11 +147,7 @@ export default function App() {
     localStorage.setItem("options", JSON.stringify(next));
     setOpts(next);
   }
-  async function load(
-    path?: string,
-    recursive = opts.recursive,
-    startup = false,
-  ) {
+  async function load(path?: string, recursive = opts.recursive) {
     if (lock.current) return;
     lock.current = true;
     try {
@@ -173,7 +168,7 @@ export default function App() {
       const ids = new Set(state.ids);
       const pos = data.photos.findIndex((p) => p.id === state.anchor);
       focus.current = 0;
-      if (!startup) navigate("selection");
+      navigate(false);
       setAlbum(data);
       setMarked(
         new Set(
@@ -229,7 +224,7 @@ export default function App() {
             .then((data) => setSharing(!!data?.code))
             .catch(fail);
         const root = path || initialRecent[0];
-        if (live && root) void load(root, opts.recursive, true);
+        if (live && root) void load(root);
       })
       .catch(fail);
     return () => {
@@ -891,15 +886,15 @@ export default function App() {
         <div id="destinations">
           <button
             aria-current={collection ? "page" : undefined}
-            onClick={() => navigate("collection")}
+            onClick={() => navigate(true)}
           >
             <Images />
             <span>{t("collection")}</span>
             {sharing && <i title={t("lanShare")} />}
           </button>
           <button
-            aria-current={destination === "selection" ? "page" : undefined}
-            onClick={() => navigate("selection")}
+            aria-current={!collection ? "page" : undefined}
+            onClick={() => navigate(false)}
           >
             <Grid3X3 />
             <span>{t("selection")}</span>

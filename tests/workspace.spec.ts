@@ -432,15 +432,3 @@ test("the left menu preserves selection and isolates collection shortcuts", asyn
   await expect(menu.getByRole("button", { name: "展开菜单" })).toBeVisible();
   await expect(page.locator(".tile.marked")).toHaveCount(1);
 });
-
-test("restoring a folder leaves the sidebar neutral until navigation", async ({
-  page,
-}) => {
-  const selected = page.locator("#destinations [aria-current]");
-  await expect(selected).toHaveText("照片选择");
-  await page.reload();
-  await expect(page.locator(".frame img")).toHaveCount(9);
-  await expect(selected).toHaveCount(0);
-  await page.locator("#destinations").getByText("照片选择").click();
-  await expect(selected).toHaveText("照片选择");
-});
