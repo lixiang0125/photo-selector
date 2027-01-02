@@ -12,6 +12,7 @@ use axum::{
 };
 use percent_encoding::{NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 use std::{
+    collections::BTreeMap,
     fs,
     io::{BufRead, Read, Write},
     net::{Ipv4Addr, SocketAddr},
@@ -24,6 +25,7 @@ use tokio_util::io::ReaderStream;
 #[derive(Clone)]
 struct Network {
     launch: Arc<Launch>,
+    links: Arc<BTreeMap<String, String>>,
     ip: Ipv4Addr,
     mask: Ipv4Addr,
     port: u16,
@@ -43,6 +45,22 @@ pub fn worker() {
     let mut addresses = Vec::new();
     let mut runtime = None;
     if !launch.config.shared.is_empty() {
+        // Private ancestors must not appear in URLs when sharing a subalbum.
+        let links = Arc::new(
+            launch
+                .config
+                .shared
+                .keys()
+                .map(|name| {
+                    let id = if name.contains('/') {
+                        format!(".{}", uuid::Uuid::new_v4().simple())
+                    } else {
+                        name.clone()
+                    };
+                    (id, name.clone())
+                })
+                .collect::<BTreeMap<_, _>>(),
+        );
         let launch = Arc::new(launch);
         let slots = Arc::new(Semaphore::new(2));
         let rt = tokio::runtime::Builder::new_multi_thread()
@@ -84,6 +102,7 @@ pub fn worker() {
                 };
                 let net = Network {
                     launch: launch.clone(),
+                    links: links.clone(),
                     ip,
                     mask,
                     port: address.port(),
@@ -154,6 +173,33 @@ fn page(body: String) -> Response {
     Html(format!(r#"<!doctype html><html lang="{}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{}</title><style>{}</style><script defer src="/client.js"></script><main>{}</main></html>"#,crate::i18n::language(),t("photoLibrary"), include_str!("lan.css"),body)).into_response()
 }
 
+type PublicTree<'a> = BTreeMap<&'a str, Vec<(&'a str, &'a str)>>;
+fn album_links(html: &mut String, tree: &PublicTree<'_>, parent: &str, prefix: &str) {
+    let Some(children) = tree.get(parent) else {
+        return;
+    };
+    html.push_str("<ul>");
+    for &(name, id) in children {
+        let label = esc(name.rsplit('/').next().unwrap_or(name));
+        let branch = tree.contains_key(name);
+        html.push_str("<li>");
+        if branch {
+            html.push_str("<details open><summary>");
+        }
+        html.push_str(&format!(
+            r#"<a class="album" href="{prefix}/{}/">{label} <span>›</span></a>"#,
+            encode(id)
+        ));
+        if branch {
+            html.push_str("</summary>");
+            album_links(html, tree, name, prefix);
+            html.push_str("</details>");
+        }
+        html.push_str("</li>");
+    }
+    html.push_str("</ul>");
+}
+
 async fn route(net: Network, path: &str) -> Option<Response> {
     let launch = &net.launch;
     if path == "/client.js" {
@@ -182,24 +228,35 @@ async fn route(net: Network, path: &str) -> Option<Response> {
     let prefix = format!("/{}", launch.code);
     if parts.len() == 1 || parts == [launch.code.as_str(), ""] {
         let mut html = format!("<h1>{}</h1>", t("sharedAlbums"));
-        for name in launch
-            .config
-            .shared
-            .keys()
-            .filter(|name| launch.config.album(name).is_some())
-        {
-            html.push_str(&format!(
-                r#"<a class="album" href="{prefix}/{}/">{} <span>›</span></a>"#,
-                encode(name),
-                esc(name)
-            ));
+        let mut visible = BTreeMap::new();
+        for (id, name) in net.links.iter() {
+            if launch.config.album(name).is_some() {
+                visible.insert(name.as_str(), id.as_str());
+            }
         }
+        // Reconnect each shared album to its closest public ancestor.
+        let mut tree = PublicTree::new();
+        for (&name, &id) in &visible {
+            let mut parent = name;
+            while let Some((candidate, _)) = parent.rsplit_once('/') {
+                parent = candidate;
+                if visible.contains_key(candidate) {
+                    break;
+                }
+            }
+            if parent == name || !visible.contains_key(parent) {
+                parent = "";
+            }
+            tree.entry(parent).or_default().push((name, id));
+        }
+        album_links(&mut html, &tree, "", &prefix);
         return Some(page(html));
     }
-    let name = percent_decode_str(parts.get(1)?).decode_utf8().ok()?;
-    let root = launch.config.album(&name)?;
+    let id = percent_decode_str(parts.get(1)?).decode_utf8().ok()?;
+    let name = net.links.get(id.as_ref())?;
+    let root = launch.config.album(name)?;
     if parts.len() == 3 && parts[2].is_empty() {
-        let title = name.into_owned();
+        let title = name.rsplit('/').next()?.to_owned();
         return tokio::task::spawn_blocking(move || listing(&root, &title))
             .await
             .ok()?;
@@ -240,7 +297,7 @@ async fn route(net: Network, path: &str) -> Option<Response> {
     }
     let input = options.open(&path).ok()?;
     let meta = input.metadata().ok()?;
-    if !meta.is_file() || !plain(&meta) || launch.config.album(&name)? != root {
+    if !meta.is_file() || !plain(&meta) || launch.config.album(name)? != root {
         return None;
     }
     let mut builder = Response::builder();

@@ -149,3 +149,43 @@ form button {
   margin-top: 16px;
   font-weight: 600;
 }
+ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+ul ul {
+  border-left: 1px solid #ffffff20;
+  padding-left: 16px;
+  margin-left: 14px;
+}
+summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  list-style: none;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+summary::before {
+  content: "";
+  margin: 0 8px;
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid #b6b9bc;
+  border-bottom: 2px solid #b6b9bc;
+  transform: rotate(-45deg);
+}
+details[open] > summary::before {
+  transform: rotate(45deg);
+}
+summary .album {
+  flex: 1;
+  margin: 0;
+  min-width: 0;
+}
+details {
+  margin-block: 10px;
+}

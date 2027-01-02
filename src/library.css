@@ -126,23 +126,17 @@
 .albumRow {
   padding: 10px 0;
 }
-.albumRow + .albumRow {
-  border-top: 1px solid #ffffff0d;
-}
 .albumOpen {
   min-width: 0;
   flex: 1;
   justify-content: flex-start;
   gap: 12px;
-  padding-left: 8px;
+  padding-left: 0;
 }
 .albumOpen strong {
   font-weight: 500;
   color: #ebedf0;
   font-size: 14px;
-}
-.albumRow button:nth-child(2) {
-  color: #a6abb3;
 }
 .albumRow [role="switch"] {
   padding: 0;
@@ -306,4 +300,44 @@
     position: sticky;
     top: 20px;
   }
+}
+.albumRows ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.albumRows ul ul {
+  margin-left: 15px;
+  padding-left: 10px;
+  border-left: 1px solid #ffffff16;
+}
+.albumRows li > form {
+  margin: 6px 0 14px 38px;
+}
+.albumRows {
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.albumRow {
+  min-width: 315px;
+  gap: 8px;
+}
+.albumRow .twisty,
+.albumRow .albumTool {
+  padding: 0;
+  flex: none;
+  width: 32px;
+  color: #a6abb3;
+}
+.albumRow .twisty svg {
+  transition: transform 0.15s;
+}
+.twisty[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+.albumRows li + li {
+  border-top: 1px solid #ffffff0d;
+}
+.albumRows ul ul .albumRow {
+  padding-block: 5px;
 }

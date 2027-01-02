@@ -3,6 +3,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import {
   Folder,
+  ChevronRight,
+  Plus,
   FolderHeart,
   FolderOpen,
   FolderPlus,
@@ -15,9 +17,17 @@ import {
 import { t } from "./i18n";
 import "./library.css";
 
+type AlbumNode = {
+  name: string;
+  relative: string;
+  path: string;
+  shared: boolean;
+  branch: boolean;
+  children: AlbumNode[];
+};
 type Status = {
   root: string | null;
-  albums: { name: string; path: string; shared: boolean }[];
+  albums: AlbumNode[];
   addresses: string[];
   code: string | null;
   sharing: boolean;
@@ -26,10 +36,11 @@ type Status = {
 type Request =
   | { action: "status" | "refresh" | "stop" }
   | { action: "select"; path: string; name?: string }
-  | { action: "create" | "reveal"; name: string }
+  | { action: "create"; name: string; parent: string }
+  | { action: "reveal"; name: string }
   | { action: "share"; name: string; enabled: boolean };
-export const libraryRequest = (request: Request) =>
-  invoke<Status>("manage_library", { request });
+export const libraryRequest = (request: Request, expanded?: string[]) =>
+  invoke<Status>("manage_library", { request, expanded });
 
 export default function LibraryPanel({
   load,
@@ -44,12 +55,31 @@ export default function LibraryPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState("");
-  async function run(request: Request) {
+  const [parent, setParent] = useState("");
+  const [expanded, setExpanded] = useState<string[]>(() =>
+    JSON.parse(sessionStorage.getItem("albumBranches") || "[]"),
+  );
+  function newAlbum(key: string) {
+    setParent(key);
+    setName("");
+    setMode("album");
+  }
+  async function run(request: Request, branches = expanded) {
     setBusy(true);
     setError("");
     setCopied("");
     try {
-      const result = await libraryRequest(request);
+      if (request.action === "select") branches = [];
+      if (
+        request.action === "create" &&
+        request.parent &&
+        !branches.includes(request.parent)
+      )
+        branches = [...branches, request.parent];
+      const result = await libraryRequest(request, branches);
+      setExpanded(branches);
+      sessionStorage.setItem("albumBranches", JSON.stringify(branches));
+      setParent("");
       setData(result);
       notify(!!result.code);
       setMode(undefined);
@@ -87,6 +117,112 @@ export default function LibraryPanel({
     } catch {
       setError(t("copyFailed"));
     }
+  }
+  const form = (mode === "album" || mode === "library") && (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (name.trim())
+          void (mode === "album"
+            ? run({ action: "create", name: name.trim(), parent })
+            : choose(true));
+      }}
+    >
+      <input
+        autoFocus
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        placeholder={t(mode === "album" ? "albumName" : "libraryName")}
+      />
+      <button
+        type="button"
+        onClick={() => {
+          setMode(data?.root && mode === "library" ? "switch" : undefined);
+          setName("");
+        }}
+      >
+        {t("cancel")}
+      </button>
+      <button className="primary" disabled={!name.trim()}>
+        {t(mode === "album" ? "create" : "chooseParent")}
+      </button>
+    </form>
+  );
+  function tree(nodes: AlbumNode[]): React.ReactNode {
+    return (
+      <ul>
+        {nodes.map((a) => {
+          const key = a.relative;
+          const open = a.branch && expanded.includes(key);
+          const action = t(open ? "collapseAlbum" : "expandAlbum", {
+            name: a.name,
+          });
+          const add = t("addChild", { name: a.name });
+          return (
+            <li key={key}>
+              <div className="albumRow">
+                {a.branch ? (
+                  <button
+                    className="twisty"
+                    title={action}
+                    aria-label={action}
+                    aria-expanded={open}
+                    onClick={() =>
+                      void run(
+                        { action: "status" },
+                        open
+                          ? expanded.filter((k) => k !== key)
+                          : [...expanded, key],
+                      )
+                    }
+                  >
+                    <ChevronRight />
+                  </button>
+                ) : (
+                  <span className="twisty" />
+                )}
+                <button
+                  className="albumOpen"
+                  title={a.path}
+                  onClick={() => load(a.path)}
+                >
+                  {open ? <FolderOpen /> : <Folder />}
+                  <strong>{a.name}</strong>
+                </button>
+                <button
+                  className="albumTool"
+                  title={add}
+                  aria-label={add}
+                  onClick={() => newAlbum(key)}
+                >
+                  <Plus />
+                </button>
+                <button
+                  className="albumTool"
+                  title={t("revealAlbum")}
+                  onClick={() => void run({ action: "reveal", name: key })}
+                >
+                  <ExternalLink />
+                </button>
+                <button
+                  role="switch"
+                  title={t("shareAlbum", { name: key })}
+                  aria-label={t("shareAlbum", { name: key })}
+                  aria-checked={a.shared}
+                  onClick={() =>
+                    void run({ action: "share", name: key, enabled: !a.shared })
+                  }
+                >
+                  <i />
+                </button>
+              </div>
+              {mode === "album" && parent === key && form}
+              {open && tree(a.children)}
+            </li>
+          );
+        })}
+      </ul>
+    );
   }
   return (
     <div className="library">
@@ -127,7 +263,13 @@ export default function LibraryPanel({
                 <span title={data.root}>
                   <bdi dir="ltr">{data.root}</bdi>
                 </span>
-                <button onClick={() => setMode("switch")}>
+                <button
+                  onClick={() => {
+                    setParent("");
+                    setName("");
+                    setMode("switch");
+                  }}
+                >
                   {t("changeLibrary")}
                 </button>
                 <button
@@ -138,12 +280,10 @@ export default function LibraryPanel({
                 </button>
               </div>
               <div className="albumHead">
-                <strong>
-                  {t("albumList")} · {data.albums.length}
-                </strong>
+                <strong>{t("albumList")}</strong>
                 <button
                   disabled={mode === "album"}
-                  onClick={() => setMode("album")}
+                  onClick={() => newAlbum("")}
                 >
                   <FolderPlus />
                   {t("newAlbum")}
@@ -152,77 +292,12 @@ export default function LibraryPanel({
               </div>
             </>
           )}
-          {(mode === "album" || mode === "library") && (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (name.trim())
-                  void (mode === "album"
-                    ? run({ action: "create", name: name.trim() })
-                    : choose(true));
-              }}
-            >
-              <input
-                autoFocus
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder={t(mode === "album" ? "albumName" : "libraryName")}
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  setMode(
-                    data.root && mode === "library" ? "switch" : undefined,
-                  );
-                  setName("");
-                }}
-              >
-                {t("cancel")}
-              </button>
-              <button className="primary" disabled={!name.trim()}>
-                {t(mode === "album" ? "create" : "chooseParent")}
-              </button>
-            </form>
-          )}
+          {(!parent || mode === "library") && form}
           {data.root && mode !== "switch" && mode !== "library" && (
             <>
               <div className="albumRows">
                 {!data.albums.length && <p>{t("emptyLibrary")}</p>}
-                {data.albums.map((a) => (
-                  <div className="albumRow" key={a.path}>
-                    <button
-                      className="albumOpen"
-                      title={a.path}
-                      onClick={() => load(a.path)}
-                    >
-                      <Folder />
-                      <strong>{a.name}</strong>
-                    </button>
-                    <button
-                      title={t("revealAlbum")}
-                      onClick={() =>
-                        void run({ action: "reveal", name: a.name })
-                      }
-                    >
-                      <ExternalLink />
-                    </button>
-                    <button
-                      role="switch"
-                      title={t("shareAlbum", { name: a.name })}
-                      aria-label={t("shareAlbum", { name: a.name })}
-                      aria-checked={a.shared}
-                      onClick={() =>
-                        void run({
-                          action: "share",
-                          name: a.name,
-                          enabled: !a.shared,
-                        })
-                      }
-                    >
-                      <i />
-                    </button>
-                  </div>
-                ))}
+                {tree(data.albums)}
               </div>
               <div className="lan">
                 <div className="lanHead">

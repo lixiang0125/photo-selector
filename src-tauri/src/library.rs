@@ -2,7 +2,7 @@ use crate::{catalog::Result, database, i18n::t};
 use rusqlite::OptionalExtension;
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, HashSet},
     fs,
     io::{BufRead, BufReader, Write},
     path::{Path, PathBuf},
@@ -140,13 +140,27 @@ pub fn identity(path: &Path) -> Option<String> {
 }
 
 impl Config {
-    pub fn album(&self, name: &str) -> Option<PathBuf> {
-        let root = self.root.as_ref()?;
-        if !valid(name) || identity(root).is_none() {
-            return None;
+    // Keys use "/" on both platforms. Check every component, including ancestors,
+    // so a link or Windows junction cannot redirect a previously shared branch.
+    fn resolve(&self, key: &str) -> Option<(PathBuf, String)> {
+        let mut path = self.root.clone()?;
+        let mut id = identity(&path)?;
+        if !key.is_empty() {
+            for part in key.split('/') {
+                if !valid(part) {
+                    return None;
+                }
+                path.push(part);
+                id = identity(&path)?;
+            }
         }
-        let path = root.join(name);
-        (self.shared.get(name)? == &identity(&path)?).then_some(path)
+        Some((path, id))
+    }
+
+    pub fn album(&self, key: &str) -> Option<PathBuf> {
+        let expected = self.shared.get(key)?;
+        let (path, id) = self.resolve(key)?;
+        (!key.is_empty() && expected == &id).then_some(path)
     }
 }
 
@@ -155,15 +169,29 @@ impl Config {
 pub enum Request {
     Status,
     Refresh,
-    Select { path: PathBuf, name: Option<String> },
-    Create { name: String },
-    Share { name: String, enabled: bool },
-    Reveal { name: String },
+    Select {
+        path: PathBuf,
+        name: Option<String>,
+    },
+    Create {
+        name: String,
+        parent: Option<String>,
+    },
+    Share {
+        name: String,
+        enabled: bool,
+    },
+    Reveal {
+        name: String,
+    },
     Stop,
 }
 #[derive(Serialize)]
 pub struct Album {
     name: String,
+    relative: String,
+    branch: bool,
+    children: Vec<Album>,
     path: PathBuf,
     shared: bool,
 }
@@ -186,7 +214,54 @@ fn create(parent: &Path, name: &str) -> Result<PathBuf> {
     Ok(path)
 }
 
-fn update(app: AppHandle, request: Request) -> Result<Status> {
+fn folders(parent: &Path) -> std::io::Result<impl Iterator<Item = (String, PathBuf)>> {
+    Ok(fs::read_dir(parent)?.flatten().filter_map(|entry| {
+        if !entry.file_type().ok()?.is_dir() {
+            return None;
+        }
+        let name = entry.file_name().into_string().ok()?;
+        let path = entry.path();
+        (valid(&name) && plain(&path.symlink_metadata().ok()?)).then_some((name, path))
+    }))
+}
+
+// Read only expanded branches. For a closed row stop at its first child folder.
+fn albums(
+    config: &Config,
+    parent: &str,
+    path: &Path,
+    expanded: &HashSet<String>,
+) -> std::io::Result<Vec<Album>> {
+    let mut rows = Vec::new();
+    for (name, path) in folders(path)? {
+        let relative = if parent.is_empty() {
+            name.clone()
+        } else {
+            format!("{parent}/{name}")
+        };
+        let (branch, children) = if expanded.contains(&relative) {
+            let children = albums(config, &relative, &path, expanded)?;
+            (!children.is_empty(), children)
+        } else {
+            (
+                folders(&path).is_ok_and(|mut entries| entries.next().is_some()),
+                Vec::new(),
+            )
+        };
+        rows.push(Album {
+            shared: config.album(&relative).is_some(),
+            name,
+            path,
+            relative,
+            branch,
+            children,
+        });
+    }
+    rows.sort_by(|a, b| natord::compare_ignore_case(&a.name, &b.name));
+    Ok(rows)
+}
+
+fn update(app: AppHandle, request: Request, expanded: Option<Vec<String>>) -> Result<Status> {
     let state = app.state::<Mutex<Service>>();
     let mut service = state.lock().unwrap();
     let db = database(&app)?;
@@ -225,33 +300,25 @@ fn update(app: AppHandle, request: Request) -> Result<Status> {
                 };
             }
         }
-        Request::Create { name } => {
-            let path = config.root.as_ref().ok_or(t("offline"))?;
-            if identity(path).is_none() {
-                return Err(t("offline").into());
-            }
-            create(path, &name)?;
+        Request::Create { name, parent } => {
+            let (path, _) = config
+                .resolve(parent.as_deref().unwrap_or(""))
+                .ok_or(t("offline"))?;
+            create(&path, &name)?;
         }
         Request::Share { name, enabled } => {
             if enabled {
-                if !valid(&name) {
+                if name.is_empty() {
                     return Err(t("invalidFolder").into());
                 }
-                let root = config.root.as_ref().ok_or(t("offline"))?;
-                let id = identity(&root.join(&name)).ok_or(t("offline"))?;
+                let (_, id) = config.resolve(&name).ok_or(t("offline"))?;
                 config.shared.insert(name, id);
             } else {
                 config.shared.remove(&name);
             }
         }
         Request::Reveal { name } => {
-            if !valid(&name) {
-                return Err(t("invalidFolder").into());
-            }
-            let path = config.root.as_ref().ok_or(t("offline"))?.join(name);
-            if identity(&path).is_none() {
-                return Err(t("offline").into());
-            }
+            let (path, _) = config.resolve(&name).ok_or(t("offline"))?;
             let tool = if cfg!(windows) {
                 "explorer.exe"
             } else {
@@ -281,24 +348,12 @@ fn update(app: AppHandle, request: Request) -> Result<Status> {
     {
         error = Some(t("serverOffline").to_owned());
     }
-    let mut albums = Vec::new();
-    if let Some(root) = &config.root {
-        if let Some(entries) = identity(root).and_then(|_| fs::read_dir(root).ok()) {
-            for entry in entries.flatten() {
-                if let Ok(name) = entry.file_name().into_string()
-                    && valid(&name)
-                    && identity(&entry.path()).is_some()
-                {
-                    albums.push(Album {
-                        shared: config.album(&name).is_some(),
-                        name,
-                        path: entry.path(),
-                    });
-                }
-            }
-            albums.sort_by(|a, b| natord::compare_ignore_case(&a.name, &b.name));
-        } else {
-            error = Some(t("offline").into())
+    let mut rows = Vec::new();
+    if let (Some(root), Some(keys)) = (&config.root, expanded) {
+        let expanded = keys.into_iter().collect();
+        match identity(root).and_then(|_| albums(&config, "", root, &expanded).ok()) {
+            Some(items) => rows = items,
+            None => error = Some(t("offline").into()),
         }
     }
     let code = service
@@ -308,7 +363,7 @@ fn update(app: AppHandle, request: Request) -> Result<Status> {
         .map(|l| l.code.clone());
     Ok(Status {
         root: config.root,
-        albums,
+        albums: rows,
         sharing,
         addresses: service.addresses.clone(),
         code,
@@ -317,8 +372,58 @@ fn update(app: AppHandle, request: Request) -> Result<Status> {
 }
 
 #[tauri::command]
-pub async fn manage_library(app: AppHandle, request: Request) -> Result<Status> {
-    tauri::async_runtime::spawn_blocking(move || update(app, request))
+pub async fn manage_library(
+    app: AppHandle,
+    request: Request,
+    expanded: Option<Vec<String>>,
+) -> Result<Status> {
+    tauri::async_runtime::spawn_blocking(move || update(app, request, expanded))
         .await
         .map_err(|e| e.to_string())?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nested_albums_are_scoped_by_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let mut config = Config {
+            root: Some(root.to_owned()),
+            ..Config::default()
+        };
+        for parent in ["A", "B"] {
+            let year = create(root, parent).unwrap();
+            let trip = create(&year, "Trip").unwrap();
+            create(&trip, "Summer").unwrap();
+        }
+        let key = "A/Trip/Summer";
+        let (path, id) = config.resolve(key).unwrap();
+        config.shared.insert(key.into(), id);
+        let rows = albums(
+            &config,
+            "",
+            root,
+            &HashSet::from(["A".into(), "A/Trip".into()]),
+        )
+        .unwrap();
+        assert_eq!(rows.len(), 2);
+        assert!(rows[1].branch && rows[1].children.is_empty());
+        let trip = &rows[0].children[0];
+        assert!(!trip.shared && trip.children[0].shared);
+        assert_eq!(trip.children[0].relative, key);
+        assert_eq!(config.album(key), Some(path));
+        assert!(config.album("B/Trip/Summer").is_none());
+        for key in ["A/../B", "A//Trip", "/A", "A\\Trip", "A/.hidden"] {
+            assert!(config.resolve(key).is_none());
+        }
+        #[cfg(unix)]
+        {
+            fs::rename(root.join("A"), root.join("moved")).unwrap();
+            std::os::unix::fs::symlink(root.join("moved"), root.join("A")).unwrap();
+            assert!(config.album(key).is_none());
+        }
+    }
 }

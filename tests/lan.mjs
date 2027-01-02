@@ -41,16 +41,27 @@ try {
   writeFileSync(join(path, "A 1.ARW"), "raw fixture");
   writeFileSync(join(path, ".hidden.jpg"), "hidden");
   writeFileSync(join(path, "notes.txt"), "notes");
-  const m = statSync(path, { bigint: true });
-  const identity =
-    process.platform === "win32"
+  mkdirSync(join(path, "同名"));
+  mkdirSync(join(root, "private", "同名"));
+  writeFileSync(join(path, "同名", "child.ARW"), "child");
+  const identity = (dir) => {
+    const m = statSync(dir, { bigint: true });
+    return process.platform === "win32"
       ? String(m.birthtimeNs / 100n + 116444736000000000n)
       : [m.dev, m.ino, m.birthtimeNs].join("-");
+  };
   const output = createInterface({ input: worker.stdout });
   const line = once(output, "line");
   worker.stdin.write(
     JSON.stringify({
-      config: { root, shared: { [album]: identity } },
+      config: {
+        root,
+        shared: {
+          [album]: identity(path),
+          [album + "/同名"]: identity(join(path, "同名")),
+          ["private/同名"]: identity(join(root, "private", "同名")),
+        },
+      },
       language: "zh-CN",
       code,
     }) + "\n",
@@ -61,7 +72,14 @@ try {
   assert.equal(await page.locator(".album").count(), 0);
   await page.locator("input").fill(code);
   await page.locator("button").click();
-  await page.locator(".album").click({ timeout: 4000 });
+  await page.locator("summary .album").waitFor({ timeout: 4000 });
+  assert.equal(await page.locator(".album").count(), 3);
+  assert.ok(!(await page.locator("main").innerHTML()).includes("private"));
+  const sub = page.locator("details ul .album");
+  await sub.click();
+  assert.equal(await page.locator("article span").innerText(), "child.ARW");
+  await page.locator("header a").click();
+  await page.locator("summary .album").click();
   assert.equal(await page.locator("article").count(), 1);
   assert.equal(await page.locator("article [download]").count(), 2);
   const [first, second] = await page
