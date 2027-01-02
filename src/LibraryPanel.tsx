@@ -96,7 +96,7 @@ export default function LibraryPanel({
             <div className="setup">
               <p>{t(data.root ? "switchWarning" : "libraryHint")}</p>
               {mode !== "library" && (
-                <>
+                <div className="setupActions">
                   <button
                     className="primary"
                     onClick={() => void choose(false)}
@@ -113,14 +113,16 @@ export default function LibraryPanel({
                       {t("cancel")}
                     </button>
                   )}
-                </>
+                </div>
               )}
             </div>
           ) : (
             <>
               <div className="libraryRoot">
                 <FolderOpen />
-                <span title={data.root}>{data.root}</span>
+                <span title={data.root}>
+                  <bdi dir="ltr">{data.root}</bdi>
+                </span>
                 <button onClick={() => setMode("switch")}>
                   {t("changeLibrary")}
                 </button>
@@ -135,7 +137,10 @@ export default function LibraryPanel({
                 <strong>
                   {t("albumList")} · {data.albums.length}
                 </strong>
-                <button onClick={() => setMode("album")}>
+                <button
+                  disabled={mode === "album"}
+                  onClick={() => setMode("album")}
+                >
                   <FolderPlus />
                   {t("newAlbum")}
                 </button>
@@ -242,7 +247,7 @@ export default function LibraryPanel({
                           ) : (
                             <>
                               <Copy />
-                              {t("copyLink")}
+                              {t("copyShort")}
                             </>
                           )}
                         </button>
@@ -254,7 +259,9 @@ export default function LibraryPanel({
                   </>
                 )}
                 <p>
-                  {t("shareHint")} {t("trustedLan")}
+                  {t("shareHint")}
+                  <br />
+                  {t("trustedLan")}
                 </p>
               </div>
             </>

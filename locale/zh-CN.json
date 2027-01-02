@@ -166,6 +166,7 @@
   "accessCode": "访问码",
   "badCode": "访问码无效或已过期",
   "visit": "访问相册",
+  "copyShort": "复制链接",
   "copyLink": "复制含访问码的链接",
   "linkCopied": "已复制",
   "copyFailed": "复制失败，请使用地址和访问码",

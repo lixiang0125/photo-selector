@@ -55,7 +55,34 @@ footer {
   flex: none;
   height: 58px;
   border-bottom: 1px solid var(--line);
-  gap: 4px;
+  gap: 8px;
+}
+main > header {
+  gap: 10px;
+}
+main > header .libraryButton {
+  position: relative;
+  margin-left: 16px;
+}
+main > header .libraryButton::before {
+  content: "";
+  position: absolute;
+  left: -14px;
+  height: 20px;
+  width: 1px;
+  background: #ffffff20;
+}
+@media (max-width: 950px) {
+  main > header {
+    gap: 8px;
+    padding-inline: 12px;
+  }
+  main > header > button {
+    padding-inline: 8px;
+  }
+  main > header .tabs {
+    margin-right: 0;
+  }
 }
 footer {
   height: 62px;
@@ -138,9 +165,9 @@ small,
 .tabs {
   background: #101113;
   padding: 3px;
-  gap: 1px;
+  gap: 5px;
   border-radius: 9px;
-  margin-right: 12px;
+  margin-right: 4px;
 }
 .tabs button {
   min-height: 28px;
@@ -430,14 +457,18 @@ input {
   width: 16px;
   height: 16px;
 }
+.path + button {
+  margin-top: 8px;
+}
 .path {
   width: 100%;
   justify-content: flex-start;
   overflow-wrap: anywhere;
   text-align: left;
-  padding: 10px 0;
+  padding: 10px;
 }
 .actions {
+  gap: 12px;
   margin-top: 20px;
 }
 .overlay,

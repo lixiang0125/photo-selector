@@ -26,6 +26,34 @@ section {
   grid-template-columns: repeat(auto-fill, minmax(min(44%, 220px), 1fr));
   gap: 12px;
 }
+article {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0 8px 8px;
+  gap: 8px;
+}
+.photo,
+.raw {
+  margin: 0 -8px 2px;
+}
+.photo {
+  display: block;
+}
+article a[download] {
+  align-items: center;
+  min-height: 44px;
+  background: #303337;
+  border-radius: 7px;
+  font-weight: 500;
+}
+article a[download]:is(:hover, :focus-visible),
+.album:hover {
+  background: #393c41;
+}
+article a[download] span {
+  color: #f1f2f3;
+}
 article,
 .album {
   border-radius: 10px;
@@ -57,9 +85,11 @@ article img,
   display: grid;
   place-items: center;
   aspect-ratio: 3/2;
-  width: 100%;
   background: black;
   object-fit: contain;
+}
+article img {
+  width: 100%;
 }
 dialog {
   position: fixed;
@@ -106,6 +136,8 @@ button {
 input {
   width: 100%;
   background: #26282a;
+  border: 1px solid #ffffff20;
+  font-size: 16px;
 }
 button {
   background: #c4ef9a;
@@ -114,5 +146,6 @@ button {
 }
 form button {
   width: 100%;
-  margin-top: 12px;
+  margin-top: 16px;
+  font-weight: 600;
 }

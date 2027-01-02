@@ -44,7 +44,12 @@ test("create a library, share one album, stop and open locally", async ({
   });
   await page.goto("/");
   await page.getByTitle("照片库").click();
-  await page.getByText("新建照片库").click();
+  const choose = (await page.getByText("选择已有文件夹").boundingBox())!;
+  const create = page.getByText("新建照片库");
+  const box = (await create.boundingBox())!;
+  expect(box.y).toBe(choose.y);
+  expect(box.x - choose.x - choose.width).toBeGreaterThanOrEqual(12);
+  await create.click();
   await page.getByPlaceholder("照片库名称").fill("照片");
   await page.getByText("选择存放位置").click();
   await expect(page.getByText("/Pictures/照片")).toBeVisible();

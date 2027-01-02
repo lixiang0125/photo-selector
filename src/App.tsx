@@ -450,7 +450,9 @@ export default function App() {
           </>
         )}
         <button
-          className={sharing ? "lit" : ""}
+          className={[album && "libraryButton", sharing && "lit"]
+            .filter(Boolean)
+            .join(" ")}
           title={t("photoLibrary")}
           onClick={() => setPanel("library")}
         >

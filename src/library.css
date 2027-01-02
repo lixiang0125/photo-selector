@@ -1,5 +1,12 @@
 dialog:has(.library) {
-  width: min(550px, 90vw);
+  width: min(572px, 92vw);
+  box-shadow: 0 24px 80px #0007;
+}
+dialog:has(.setup) {
+  width: min(480px, 92vw);
+}
+.library h2 {
+  margin-bottom: 20px;
 }
 .library fieldset {
   padding: 0;
@@ -7,6 +14,12 @@ dialog:has(.library) {
   border: 0;
   min-width: 0;
 }
+.library button {
+  gap: 8px;
+  white-space: nowrap;
+  min-height: 36px;
+}
+.setupActions,
 .libraryRoot,
 .albumRow,
 .albumHead,
@@ -15,8 +28,40 @@ dialog:has(.library) {
 .library form {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 12px;
   font-size: 13px;
+}
+.setup p {
+  margin: 0 0 24px;
+}
+.setupActions {
+  flex-wrap: wrap;
+}
+.setupActions button {
+  min-height: 40px;
+  padding: 0 16px;
+}
+.setupActions button:last-child:not(:has(svg)) {
+  margin-left: auto;
+}
+.setupActions button:has(svg):not(.primary),
+.libraryRoot button,
+.library form button[type="button"],
+.lanLink button {
+  background: #ffffff0a;
+  box-shadow: inset 0 0 0 1px #ffffff16;
+}
+.library button:not(.primary):hover:not(:disabled) {
+  background: #ffffff12;
+}
+.libraryRoot {
+  gap: 10px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid #ffffff12;
+}
+.libraryRoot > svg,
+.albumOpen svg {
+  color: #a8abb2;
 }
 .libraryRoot span {
   flex: 1;
@@ -25,88 +70,144 @@ dialog:has(.library) {
   white-space: nowrap;
   direction: rtl;
   text-align: left;
-  color: var(--muted);
+  color: #c4c7cd;
   user-select: text;
   -webkit-user-select: text;
 }
-.libraryRoot button,
-.albumRow button,
-.lanHead button {
-  padding: 0 7px;
+.libraryRoot button:has(svg) {
+  padding: 0;
+  width: 36px;
 }
 .albumHead {
-  justify-content: space-between;
-  margin: 18px 0 6px;
+  margin: 16px 0 8px;
 }
-.albumHead button,
-.lanLink button,
-.lanHead svg {
+.albumHead strong,
+.lanHead strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+.albumHead button {
+  margin-left: auto;
   color: var(--accent);
+  background: #c4ef9a10;
+  padding-inline: 12px;
+}
+.albumHead small,
+.albumRow [role="switch"] {
+  width: 52px;
+  text-align: center;
+  flex: none;
 }
 .albumRows {
-  max-height: 32vh;
+  max-height: 31vh;
   overflow: auto;
+  scrollbar-width: thin;
+}
+.albumRows p {
+  text-align: center;
+  margin: 22px 0 30px;
 }
 .albumRow {
-  padding: 4px 0;
-  border-top: 1px solid var(--line);
+  padding: 7px 0;
+}
+.albumRow + .albumRow {
+  border-top: 1px solid #ffffff0d;
 }
 .albumOpen {
   min-width: 0;
   flex: 1;
-  justify-content: start;
+  justify-content: flex-start;
+  gap: 12px;
+  padding-left: 8px;
 }
-.albumOpen svg {
-  color: var(--muted);
+.albumOpen strong {
+  font-weight: 500;
+  color: #ebedf0;
+  font-size: 14px;
+}
+.albumRow button:nth-child(2) {
+  color: #a6abb3;
+}
+.albumRow [role="switch"] {
+  padding: 0;
 }
 .albumRow [role="switch"] i {
-  width: 33px;
-  height: 19px;
+  width: 36px;
+  height: 21px;
   padding: 3px;
-  background: #54575d;
+  background: #575b64;
   border-radius: 20px;
 }
-.albumRow [role="switch"] i:before {
+.albumRow [role="switch"] i::before {
   content: "";
   display: block;
   background: white;
   border-radius: 50%;
-  width: 13px;
-  height: 13px;
+  width: 15px;
+  height: 15px;
   transition: transform 0.14s;
 }
 .albumRow [aria-checked="true"] i {
   background: var(--accent);
 }
-.albumRow [aria-checked="true"] i:before {
-  transform: translateX(14px);
+.albumRow [aria-checked="true"] i::before {
+  transform: translateX(15px);
   background: #25351d;
 }
 .library form {
-  margin: 12px 0;
+  margin: 16px 0;
+  gap: 12px;
+}
+.library form:last-child {
+  margin-bottom: 0;
 }
 .library input {
   width: 0;
+  min-width: 0;
   flex: 1;
-  height: 34px;
-  border: 1px solid #ffffff30;
+  height: 38px;
+  border: 1px solid #ffffff26;
   background: #171819;
   border-radius: 7px;
   color: white;
-  padding: 0 10px;
+  padding: 0 12px;
+  font: inherit;
+}
+.library input:focus {
+  outline: 2px solid #c4ef9a44;
+  border-color: var(--accent);
 }
 .lan {
   margin-top: 18px;
-  padding: 14px;
+  padding: 18px;
   background: #17181a;
-  border-radius: 10px;
+  border: 1px solid #ffffff0d;
+  border-radius: 12px;
+  display: grid;
+  gap: 12px;
+}
+.lanHead {
+  gap: 9px;
+}
+.lanHead svg,
+.lanLink button {
+  color: var(--accent);
 }
 .lanHead button {
   margin-left: auto;
+  color: #c2c5cc;
+  min-height: 30px;
+}
+.lanHead button:hover:not(:disabled) {
+  color: #ffaaaa;
 }
 .lanLink {
   justify-content: space-between;
   flex-wrap: wrap;
+}
+.lanLink button {
+  min-width: 104px;
+  padding-inline: 14px;
 }
 .lan code {
   user-select: all;
@@ -114,31 +215,56 @@ dialog:has(.library) {
   font-size: 14px;
 }
 .lanCode {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   font-size: 12px;
-  color: var(--muted);
-  margin: 6px 0;
+  color: #b1b4bb;
 }
 .lanCode code {
   color: var(--accent);
   letter-spacing: 1px;
-  margin-left: 6px;
 }
 .lan p {
   font-size: 12px;
-  margin: 8px 0 0;
+  line-height: 1.75;
+  margin: 0;
+}
+.lanCode + p {
+  padding-top: 12px;
+  border-top: 1px solid #ffffff12;
 }
 .library [role="alert"] {
   color: #ff9696;
   margin-bottom: 0;
 }
-.setup button {
-  margin-right: 6px;
-}
 
-.albumHead button {
-  margin-left: auto;
-}
-.albumHead small {
-  min-width: 46px;
-  text-align: center;
+@media (max-height: 690px) {
+  dialog:has(.library) article {
+    padding: 20px 24px;
+  }
+  .library h2 {
+    margin-bottom: 14px;
+  }
+  .libraryRoot {
+    padding-bottom: 12px;
+  }
+  .albumHead,
+  .library form {
+    margin: 10px 0;
+  }
+  .albumRow {
+    padding: 4px 0;
+  }
+  .albumRows {
+    max-height: 22vh;
+  }
+  .lan {
+    margin-top: 12px;
+    padding: 12px 16px;
+    gap: 8px;
+  }
+  .lanCode + p {
+    padding-top: 8px;
+  }
 }

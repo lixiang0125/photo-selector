@@ -64,6 +64,14 @@ try {
   await page.locator(".album").click({ timeout: 4000 });
   assert.equal(await page.locator("article").count(), 1);
   assert.equal(await page.locator("article [download]").count(), 2);
+  const [first, second] = await page
+    .locator("article [download]")
+    .evaluateAll((links) =>
+      links.map((link) => link.getBoundingClientRect().toJSON()),
+    );
+  assert.ok(
+    first.height >= 44 && second.height >= 44 && second.top - first.bottom >= 8,
+  );
   await page.waitForFunction(
     () => document.querySelector(".photo img")?.naturalWidth > 0,
   );

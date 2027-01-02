@@ -166,6 +166,7 @@
   "accessCode": "Access code",
   "badCode": "Invalid or expired code",
   "visit": "View albums",
+  "copyShort": "Copy link",
   "copyLink": "Copy link with access code",
   "linkCopied": "Copied",
   "copyFailed": "Could not copy. Use the address and access code.",
