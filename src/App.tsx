@@ -6,6 +6,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-dialog";
 import {
   Aperture,
+  Library,
   FolderOpen,
   ChevronLeft,
   ChevronRight,
@@ -26,6 +27,7 @@ import {
   LoaderCircle,
 } from "lucide-react";
 import { Album, Photo, schedule, Thumbnail, url } from "./images";
+import LibraryPanel, { libraryRequest } from "./LibraryPanel";
 import Viewer from "./Viewer";
 import "./App.css";
 
@@ -49,7 +51,14 @@ const shortcutIds = [
   "shortcutExit",
 ] as const;
 type Panel =
-  "help" | "settings" | "confirm" | "stats" | "recent" | "error" | null;
+  | "library"
+  | "help"
+  | "settings"
+  | "confirm"
+  | "stats"
+  | "recent"
+  | "error"
+  | null;
 type Saved = { ids: string[]; anchor?: string; page: number };
 const stored = JSON.parse(localStorage.getItem("options") || "{}");
 const initialRecent: string[] = JSON.parse(
@@ -62,6 +71,7 @@ function edge() {
 }
 let write = Promise.resolve();
 export default function App() {
+  const [sharing, setSharing] = useState(false);
   const [language, setLanguage] = useState(currentLanguage);
   async function switchLanguage(value: string) {
     const next = value;
@@ -69,6 +79,7 @@ export default function App() {
       await invoke("set_language", { language: next });
       selectLanguage(next);
       setLanguage(next);
+      await libraryRequest({ action: "status" });
       setMessage("");
     } catch (e) {
       fail(e);
@@ -206,6 +217,10 @@ export default function App() {
     void invoke("set_language", { language: currentLanguage() })
       .then(() => invoke<string | null>("startup_folder"))
       .then((path) => {
+        if (live)
+          void libraryRequest({ action: "status" })
+            .then((data) => setSharing(!!data?.code))
+            .catch(fail);
         const root = path || initialRecent[0];
         if (live && root) void load(root);
       })
@@ -434,6 +449,14 @@ export default function App() {
             </button>
           </>
         )}
+        <button
+          className={sharing ? "lit" : ""}
+          title={t("photoLibrary")}
+          onClick={() => setPanel("library")}
+        >
+          <Library />
+          {!album && t("photoLibrary")}
+        </button>
         {album && recent.length > 0 && (
           <button title={t("recent")} onClick={() => setPanel("recent")}>
             <Clock3 />
@@ -614,6 +637,12 @@ export default function App() {
           >
             <X />
           </button>
+          {panel === "library" && (
+            <LibraryPanel
+              notify={setSharing}
+              load={(path) => void load(path, false)}
+            />
+          )}
           {panel === "help" && (
             <>
               <h2>{t("help")}</h2>

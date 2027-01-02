@@ -34,6 +34,7 @@ execFileSync(
     "smoke",
     "--",
     root,
+    "--loopback",
   ],
   { stdio: "inherit" },
 );

@@ -55,3 +55,7 @@ fn translations_agree() {
         assert_eq!(reference["reviewFolder"], dict["reviewFolder"]);
     }
 }
+
+pub fn language() -> &'static str {
+    *LANGUAGE.read().unwrap()
+}

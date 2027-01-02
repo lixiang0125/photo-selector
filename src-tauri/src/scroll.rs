@@ -22,12 +22,12 @@ pub fn install(app: AppHandle) {
         } else {
             "contact"
         };
-        if last.replace(state) != state {
-            if let Some(view) = app.get_webview_window("main") {
-                let _ = view.eval(format!(
-                    "window.dispatchEvent(new CustomEvent('scroll-phase',{{detail:'{state}'}}))"
-                ));
-            }
+        if last.replace(state) != state
+            && let Some(view) = app.get_webview_window("main")
+        {
+            let _ = view.eval(format!(
+                "window.dispatchEvent(new CustomEvent('scroll-phase',{{detail:'{state}'}}))"
+            ));
         }
         event.as_ptr()
     });

@@ -2,6 +2,13 @@
 use tauri::{Listener, webview::PageLoadEvent};
 fn main() {
     assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|s| s == "--lan-worker")
+    {
+        photo_selector_lib::run();
+        return;
+    }
     let root = std::path::PathBuf::from(std::env::args_os().nth(1).unwrap());
     assert!(root.starts_with(std::env::temp_dir()));
     assert_eq!(

@@ -1,4 +1,7 @@
 mod i18n;
+mod lan;
+mod library;
+use library::manage_library;
 #[cfg(target_os = "macos")]
 mod scroll;
 #[tauri::command]
@@ -126,6 +129,7 @@ fn startup_folder() -> Option<PathBuf> {
 pub fn builder() -> tauri::Builder<tauri::Wry> {
     tauri::Builder::default()
         .manage(Library::default())
+        .manage(Mutex::new(library::Service::default()))
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             #[cfg(target_os = "macos")]
@@ -181,6 +185,7 @@ pub fn builder() -> tauri::Builder<tauri::Wry> {
             });
         })
         .invoke_handler(tauri::generate_handler![
+            manage_library,
             photo_metadata,
             set_language,
             startup_folder,
@@ -191,6 +196,13 @@ pub fn builder() -> tauri::Builder<tauri::Wry> {
         ])
 }
 pub fn run() {
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == "--lan-worker")
+    {
+        lan::worker();
+        return;
+    }
     builder()
         .run(tauri::generate_context!())
         .unwrap_or_else(|e| panic!("{} · {e}", i18n::t("startup")));

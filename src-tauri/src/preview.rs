@@ -3,7 +3,7 @@ use std::{fs, io::Cursor, path::Path};
 use turbojpeg::{Decompressor, Image, PixelFormat, ScalingFactor, Subsamp};
 
 // Keep only orientation in the cached JPEG. The WebView applies it as it does for originals.
-fn thumbnail(data: &[u8], edge: usize) -> Result<Vec<u8>> {
+pub(crate) fn thumbnail(data: &[u8], edge: usize) -> Result<Vec<u8>> {
     let mut decoder = Decompressor::new().map_err(|e| e.to_string())?;
     let header = decoder.read_header(data).map_err(|e| e.to_string())?;
     let max = header.width.max(header.height);

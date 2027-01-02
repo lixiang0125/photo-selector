@@ -24,6 +24,22 @@
       "grid",
       () => document.querySelectorAll(".frame img").length === 9,
     );
+    const invoke = (cmd, args) => window.__TAURI_INTERNALS__.invoke(cmd, args);
+    const library = (request) => invoke("manage_library", { request });
+    const path = await invoke("startup_folder");
+    await library({
+      action: "select",
+      path: path.slice(0, path.lastIndexOf("\\")),
+    });
+    const state = await library({
+      action: "share",
+      name: "Samples",
+      enabled: true,
+    });
+    if (!state.addresses[0]?.startsWith("http://127.0.0.1:") || !state.code)
+      throw Error("LAN worker failed");
+    if ((await library({ action: "stop" })).code)
+      throw Error("LAN worker still active");
     const dims = [...document.querySelectorAll(".frame img")]
       .slice(0, 3)
       .map((i) => [i.naturalWidth, i.naturalHeight].join("x"))

@@ -1,0 +1,118 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  background: #141517;
+  color: #eee;
+  font: 15px system-ui;
+  margin: 0;
+  color-scheme: dark;
+}
+main {
+  max-width: 1160px;
+  margin: auto;
+  padding: 24px 16px;
+}
+a {
+  color: #c4ef9a;
+  text-decoration: none;
+}
+h1 {
+  font-size: 22px;
+  overflow-wrap: anywhere;
+}
+section {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(44%, 220px), 1fr));
+  gap: 12px;
+}
+article,
+.album {
+  border-radius: 10px;
+  overflow: hidden;
+  background: #232528;
+}
+article a[download],
+.album {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  font-size: 13px;
+}
+.album {
+  margin: 10px 0;
+  padding: 18px;
+  font-size: 16px;
+  color: #eee;
+  overflow-wrap: anywhere;
+}
+article span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+article img,
+.raw {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 3/2;
+  width: 100%;
+  background: black;
+  object-fit: contain;
+}
+dialog {
+  position: fixed;
+  background: black;
+  border: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+}
+dialog img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+dialog button,
+dialog a {
+  position: absolute;
+  background: #222c;
+  right: 16px;
+  top: 16px;
+  color: white;
+  border-radius: 20px;
+  padding: 8px 16px;
+  font-size: 20px;
+}
+dialog a {
+  top: auto;
+  bottom: 22px;
+  font-size: 16px;
+}
+form {
+  max-width: 340px;
+  margin: 18vh auto;
+}
+input,
+button {
+  padding: 13px;
+  border: 0;
+  border-radius: 9px;
+  font: inherit;
+}
+input {
+  width: 100%;
+  background: #26282a;
+}
+button {
+  background: #c4ef9a;
+  color: #15200d;
+  cursor: pointer;
+}
+form button {
+  width: 100%;
+  margin-top: 12px;
+}

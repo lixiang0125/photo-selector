@@ -1,0 +1,144 @@
+dialog:has(.library) {
+  width: min(550px, 90vw);
+}
+.library fieldset {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  min-width: 0;
+}
+.libraryRoot,
+.albumRow,
+.albumHead,
+.lanHead,
+.lanLink,
+.library form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.libraryRoot span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  text-align: left;
+  color: var(--muted);
+  user-select: text;
+  -webkit-user-select: text;
+}
+.libraryRoot button,
+.albumRow button,
+.lanHead button {
+  padding: 0 7px;
+}
+.albumHead {
+  justify-content: space-between;
+  margin: 18px 0 6px;
+}
+.albumHead button,
+.lanLink button,
+.lanHead svg {
+  color: var(--accent);
+}
+.albumRows {
+  max-height: 32vh;
+  overflow: auto;
+}
+.albumRow {
+  padding: 4px 0;
+  border-top: 1px solid var(--line);
+}
+.albumOpen {
+  min-width: 0;
+  flex: 1;
+  justify-content: start;
+}
+.albumOpen svg {
+  color: var(--muted);
+}
+.albumRow [role="switch"] i {
+  width: 33px;
+  height: 19px;
+  padding: 3px;
+  background: #54575d;
+  border-radius: 20px;
+}
+.albumRow [role="switch"] i:before {
+  content: "";
+  display: block;
+  background: white;
+  border-radius: 50%;
+  width: 13px;
+  height: 13px;
+  transition: transform 0.14s;
+}
+.albumRow [aria-checked="true"] i {
+  background: var(--accent);
+}
+.albumRow [aria-checked="true"] i:before {
+  transform: translateX(14px);
+  background: #25351d;
+}
+.library form {
+  margin: 12px 0;
+}
+.library input {
+  width: 0;
+  flex: 1;
+  height: 34px;
+  border: 1px solid #ffffff30;
+  background: #171819;
+  border-radius: 7px;
+  color: white;
+  padding: 0 10px;
+}
+.lan {
+  margin-top: 18px;
+  padding: 14px;
+  background: #17181a;
+  border-radius: 10px;
+}
+.lanHead button {
+  margin-left: auto;
+}
+.lanLink {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.lan code {
+  user-select: all;
+  -webkit-user-select: all;
+  font-size: 14px;
+}
+.lanCode {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 6px 0;
+}
+.lanCode code {
+  color: var(--accent);
+  letter-spacing: 1px;
+  margin-left: 6px;
+}
+.lan p {
+  font-size: 12px;
+  margin: 8px 0 0;
+}
+.library [role="alert"] {
+  color: #ff9696;
+  margin-bottom: 0;
+}
+.setup button {
+  margin-right: 6px;
+}
+
+.albumHead button {
+  margin-left: auto;
+}
+.albumHead small {
+  min-width: 46px;
+  text-align: center;
+}
