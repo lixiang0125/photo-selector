@@ -1,11 +1,11 @@
 import { expect, test } from "@playwright/test";
-test("create a library, share one album, stop and open locally", async ({
+test("add folders across drives, share one branch and browse in place", async ({
   page,
 }) => {
   await page.addInitScript(() => {
     const w = window as any;
-    let root = "";
-    const albums: {
+
+    let albums: {
       name: string;
       path: string;
       relative: string;
@@ -20,7 +20,10 @@ test("create a library, share one album, stop and open locally", async ({
       convertFileSrc: (id: string) => "/fixture/" + id,
       transformCallback: () => 1,
       invoke: async (cmd: string, args: any) => {
-        if (cmd === "plugin:dialog|open") return "/Pictures";
+        if (cmd === "plugin:dialog|open")
+          return args.options.multiple
+            ? ["/Pictures/旅行", "/Volumes/Drive/家庭"]
+            : "/Pictures";
         if (cmd === "open_folder") {
           w.opened = args;
           return { root: args.root, errors: [], orphan: 0, photos: [] };
@@ -29,24 +32,41 @@ test("create a library, share one album, stop and open locally", async ({
         if (cmd === "browse_album") {
           const key = args.relative;
           return {
-            root: [root, key].filter(Boolean).join("/"),
+            root: albums.find((a) => a.relative === key)!.path,
             folders: albums.filter((a) => a.parent === key).map((a) => a.name),
             errors: [],
             orphan: 0,
             photos: Array.from(
-              { length: key.endsWith("夏天") ? 6 : key ? 0 : 1 },
+              { length: key.endsWith("夏天") ? 6 : key === "r1" ? 1 : 0 },
               (_, i) => ({ id: String(i), name: "DSC0" + i + ".JPG" }),
             ),
           };
         }
         if (cmd !== "manage_library") return;
         const { request: r } = args;
-        if (r.action === "select") root = r.path + "/" + r.name;
+        if (r.action === "add" || r.action === "new") {
+          for (const path of r.paths ?? [r.path + "/" + r.name]) {
+            if (!albums.some((a) => a.path === path))
+              albums.push({
+                name: path.split("/").pop(),
+                path,
+                relative: "r" + albums.length,
+                parent: "",
+                shared: false,
+              });
+          }
+        }
+        if (r.action === "remove")
+          albums = albums.filter(
+            (a) =>
+              a.relative !== r.name && !a.relative.startsWith(r.name + "/"),
+          );
         if (r.action === "create")
           albums.push({
             name: r.name,
-            path: [root, r.parent, r.name].filter(Boolean).join("/"),
-            relative: [r.parent, r.name].filter(Boolean).join("/"),
+            path:
+              albums.find((a) => a.relative === r.parent)!.path + "/" + r.name,
+            relative: r.parent + "/" + r.name,
             parent: r.parent,
             shared: false,
           });
@@ -65,7 +85,6 @@ test("create a library, share one album, stop and open locally", async ({
                 : [],
             }));
         return {
-          root,
           albums: tree(""),
           sharing,
           addresses: sharing ? ["http://192.168.1.12:8765"] : [],
@@ -90,20 +109,20 @@ test("create a library, share one album, stop and open locally", async ({
     "page",
   );
   await expect(page.locator("dialog")).not.toBeVisible();
-  const choose = (await page.getByText("选择已有文件夹").boundingBox())!;
-  const create = page.getByText("新建照片库");
+  const choose = (await page.getByText("添加相册").boundingBox())!;
+  const create = page.getByText("新建相册");
   const box = (await create.boundingBox())!;
   expect(box.y).toBe(choose.y);
   expect(box.x - choose.x - choose.width).toBeGreaterThanOrEqual(12);
+  await page.getByText("添加相册").click();
+  await expect(page.getByText("/Pictures/旅行")).toBeVisible();
+  await expect(page.getByText("/Volumes/Drive/家庭")).toBeVisible();
   await create.click();
-  await page.getByPlaceholder("照片库名称").fill("照片");
+  await page.getByPlaceholder("相册名称").fill("临时");
   await page.getByText("选择存放位置").click();
-  await expect(page.getByText("/Pictures/照片")).toBeVisible();
-  for (const album of ["旅行", "家庭"]) {
-    await page.getByText("新建相册").click();
-    await page.getByPlaceholder("相册名称").fill(album);
-    await page.getByRole("button", { name: "创建" }).click();
-  }
+  await page.getByRole("button", { name: "从照片库移除 临时" }).click();
+  await page.getByText("移除", { exact: true }).click();
+  await expect(page.locator(".albumOpen")).toHaveCount(2);
   for (const parent of ["旅行", "家庭"]) {
     await page
       .getByRole("button", { name: "在 " + parent + " 中新建相册" })
@@ -153,9 +172,10 @@ test("create a library, share one album, stop and open locally", async ({
   await expect(page.locator(".browsePhotos button")).toHaveCount(0);
   await page.getByTitle("返回照片库").click();
   await expect(child).toBeVisible();
-  await page.getByText("浏览照片").click();
+  await page.getByRole("button", { name: "家庭", exact: true }).click();
   await expect(page.locator(".browsePhotos button")).toHaveCount(1);
-  await page.locator(".browseFolders").getByText("旅行").click();
+  await page.locator(".albumPath").getByText("照片库").click();
+  await page.getByRole("button", { name: "旅行", exact: true }).click();
   await page.locator(".browseFolders").getByText("夏天").click();
   expect(await page.evaluate(() => (window as any).opened)).toBeUndefined();
   await page.getByText("开始筛选").click();
@@ -165,7 +185,7 @@ test("create a library, share one album, stop and open locally", async ({
     "page",
   );
   expect(await page.evaluate(() => (window as any).opened)).toEqual({
-    root: "/Pictures/照片/旅行/夏天",
+    root: "/Pictures/旅行/夏天",
     recursive: false,
   });
 });

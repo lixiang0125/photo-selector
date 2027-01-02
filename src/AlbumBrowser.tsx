@@ -18,6 +18,7 @@ let pending = Promise.resolve();
 
 export default function AlbumBrowser({
   relative,
+  rootName,
   navigate,
   load,
   cache,
@@ -25,6 +26,7 @@ export default function AlbumBrowser({
   toggleExif,
 }: BrowserOptions & {
   relative: string;
+  rootName: string;
   navigate: (path: string | null) => void;
 }) {
   const [album, setAlbum] = useState<Contents>();
@@ -50,7 +52,7 @@ export default function AlbumBrowser({
       live = false;
     };
   }, [relative, revision]);
-  const parts = relative ? relative.split("/") : [];
+  const parts = relative.split("/");
   const count = album?.photos.length ?? 0;
   const step = (delta: number) =>
     setIndex((i) =>
@@ -63,13 +65,17 @@ export default function AlbumBrowser({
           <ArrowLeft />
         </button>
         <div className="albumPath">
-          {[t("photoLibrary"), ...parts].map((name, i) => (
+          {[t("photoLibrary"), rootName, ...parts.slice(1)].map((name, i) => (
             <Fragment key={i}>
               {i > 0 && <ChevronRight />}
               {i === parts.length ? (
                 <strong>{name}</strong>
               ) : (
-                <button onClick={() => navigate(parts.slice(0, i).join("/"))}>
+                <button
+                  onClick={() =>
+                    navigate(i ? parts.slice(0, i).join("/") : null)
+                  }
+                >
                   {name}
                 </button>
               )}

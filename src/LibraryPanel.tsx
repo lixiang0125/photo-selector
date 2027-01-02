@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import {
-  Images,
+  FolderMinus,
   Folder,
   ChevronRight,
   Plus,
@@ -25,10 +25,10 @@ type AlbumNode = {
   path: string;
   shared: boolean;
   branch: boolean;
+  offline: boolean;
   children: AlbumNode[];
 };
 type Status = {
-  root: string | null;
   albums: AlbumNode[];
   addresses: string[];
   code: string | null;
@@ -37,7 +37,9 @@ type Status = {
 };
 type Request =
   | { action: "status" | "refresh" | "stop" }
-  | { action: "select"; path: string; name?: string }
+  | { action: "add"; paths: string[] }
+  | { action: "new"; path: string; name: string }
+  | { action: "remove"; name: string }
   | { action: "create"; name: string; parent: string }
   | { action: "reveal"; name: string }
   | { action: "share"; name: string; enabled: boolean };
@@ -52,7 +54,7 @@ export default function LibraryPanel({
 }) {
   const [browsing, setBrowsing] = useState<string | null>(null);
   const [data, setData] = useState<Status>();
-  const [mode, setMode] = useState<"library" | "album" | "switch">();
+  const [mode, setMode] = useState<"new" | "album" | "remove">();
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -71,7 +73,10 @@ export default function LibraryPanel({
     setError("");
     setCopied("");
     try {
-      if (request.action === "select") branches = [];
+      if (request.action === "remove")
+        branches = branches.filter(
+          (key) => key !== request.name && !key.startsWith(request.name + "/"),
+        );
       if (
         request.action === "create" &&
         request.parent &&
@@ -97,17 +102,21 @@ export default function LibraryPanel({
   }, []);
   async function choose(create: boolean) {
     try {
-      const path = await open({
-        directory: true,
-        multiple: false,
-        title: t(create ? "chooseParent" : "chooseLibrary"),
-      });
-      if (path)
-        await run({
-          action: "select",
-          path,
-          name: create ? name.trim() : undefined,
+      if (create) {
+        const path = await open({
+          directory: true,
+          multiple: false,
+          title: t("chooseParent"),
         });
+        if (path) await run({ action: "new", path, name: name.trim() });
+      } else {
+        const paths = await open({
+          directory: true,
+          multiple: true,
+          title: t("addAlbums"),
+        });
+        if (paths?.length) await run({ action: "add", paths });
+      }
     } catch (e) {
       setError(String(e));
     }
@@ -120,7 +129,7 @@ export default function LibraryPanel({
       setError(t("copyFailed"));
     }
   }
-  const form = (mode === "album" || mode === "library") && (
+  const form = (mode === "album" || mode === "new") && (
     <form
       onSubmit={(e) => {
         e.preventDefault();
@@ -134,12 +143,12 @@ export default function LibraryPanel({
         autoFocus
         value={name}
         onChange={(e) => setName(e.target.value)}
-        placeholder={t(mode === "album" ? "albumName" : "libraryName")}
+        placeholder={t("albumName")}
       />
       <button
         type="button"
         onClick={() => {
-          setMode(data?.root && mode === "library" ? "switch" : undefined);
+          setMode(undefined);
           setName("");
         }}
       >
@@ -150,11 +159,13 @@ export default function LibraryPanel({
       </button>
     </form>
   );
-  function tree(nodes: AlbumNode[]): React.ReactNode {
+  function tree(nodes: AlbumNode[], prefix = ""): React.ReactNode {
     return (
       <ul>
         {nodes.map((a) => {
           const key = a.relative;
+          const label = prefix + a.name;
+          const remove = t("removeAlbum", { name: a.name });
           const open = a.branch && expanded.includes(key);
           const action = t(open ? "collapseAlbum" : "expandAlbum", {
             name: a.name,
@@ -185,14 +196,25 @@ export default function LibraryPanel({
                 )}
                 <button
                   className="albumOpen"
+                  disabled={a.offline}
+                  aria-label={a.name}
                   title={a.path}
                   onClick={() => setBrowsing(key)}
                 >
                   {open ? <FolderOpen /> : <Folder />}
-                  <strong>{a.name}</strong>
+                  <span className="albumCaption">
+                    <strong>{a.name}</strong>
+                    {!prefix && (
+                      <small>
+                        <bdi>{a.path}</bdi>
+                      </small>
+                    )}
+                    {a.offline && <small>{t("offline")}</small>}
+                  </span>
                 </button>
                 <button
                   className="albumTool"
+                  disabled={a.offline}
                   title={add}
                   aria-label={add}
                   onClick={() => newAlbum(key)}
@@ -201,15 +223,30 @@ export default function LibraryPanel({
                 </button>
                 <button
                   className="albumTool"
+                  disabled={a.offline}
                   title={t("revealAlbum")}
                   onClick={() => void run({ action: "reveal", name: key })}
                 >
                   <ExternalLink />
                 </button>
+                {!prefix && (
+                  <button
+                    className="albumTool"
+                    title={remove}
+                    aria-label={remove}
+                    onClick={() => {
+                      setParent(key);
+                      setMode("remove");
+                    }}
+                  >
+                    <FolderMinus />
+                  </button>
+                )}
                 <button
+                  disabled={a.offline && !a.shared}
                   role="switch"
-                  title={t("shareAlbum", { name: key })}
-                  aria-label={t("shareAlbum", { name: key })}
+                  title={t("shareAlbum", { name: label })}
+                  aria-label={t("shareAlbum", { name: label })}
                   aria-checked={a.shared}
                   onClick={() =>
                     void run({ action: "share", name: key, enabled: !a.shared })
@@ -219,7 +256,21 @@ export default function LibraryPanel({
                 </button>
               </div>
               {mode === "album" && parent === key && form}
-              {open && tree(a.children)}
+              {mode === "remove" && parent === key && (
+                <div className="removeAlbum">
+                  <span>{t("removeHint")}</span>
+                  <button onClick={() => setMode(undefined)}>
+                    {t("cancel")}
+                  </button>
+                  <button
+                    className="plain"
+                    onClick={() => void run({ action: "remove", name: key })}
+                  >
+                    {t("remove")}
+                  </button>
+                </div>
+              )}
+              {open && tree(a.children, label + "/")}
             </li>
           );
         })}
@@ -231,62 +282,52 @@ export default function LibraryPanel({
       <AlbumBrowser
         key={browsing}
         relative={browsing}
+        rootName={
+          data!.albums.find((a) => a.relative === browsing.split("/")[0])!.name
+        }
         navigate={setBrowsing}
         {...options}
       />
     );
+  const empty = !data?.albums.length;
+  const actions = (
+    <>
+      <button className="primary" onClick={() => void choose(false)}>
+        <FolderOpen />
+        {t("addAlbums")}
+      </button>
+      <button
+        onClick={() => {
+          setName("");
+          setParent("");
+          setMode("new");
+        }}
+      >
+        <FolderPlus />
+        {t("newAlbum")}
+      </button>
+    </>
+  );
   return (
     <div className="library">
-      {data && (!data.root || mode === "switch" || mode === "library") && (
-        <FolderHeart className="collectionMark" />
-      )}
-      <h2>{t("photoLibrary")}</h2>
+      {data && empty && <FolderHeart className="collectionMark" />}
       {data && (
         <fieldset disabled={busy}>
-          {!data.root || mode === "switch" || mode === "library" ? (
+          {empty ? (
             <div className="setup">
-              <p>{t(data.root ? "switchWarning" : "libraryHint")}</p>
-              {mode !== "library" && (
-                <div className="setupActions">
-                  <button
-                    className="primary"
-                    onClick={() => void choose(false)}
-                  >
-                    <FolderOpen />
-                    {t("chooseLibrary")}
-                  </button>
-                  <button onClick={() => setMode("library")}>
-                    <FolderPlus />
-                    {t("newLibrary")}
-                  </button>
-                  {data.root && (
-                    <button onClick={() => setMode(undefined)}>
-                      {t("cancel")}
-                    </button>
-                  )}
-                </div>
+              <h2>{t("photoLibrary")}</h2>
+              <p>{t("libraryHint")}</p>
+              {mode === "new" ? (
+                form
+              ) : (
+                <div className="setupActions">{actions}</div>
               )}
             </div>
           ) : (
             <>
               <div className="libraryRoot">
-                <FolderOpen />
-                <span title={data.root}>
-                  <bdi dir="ltr">{data.root}</bdi>
-                </span>
-                <button onClick={() => setBrowsing("")}>
-                  <Images />
-                  {t("browsePhotos")}
-                </button>
-                <button
-                  onClick={() => {
-                    setParent("");
-                    setName("");
-                    setMode("switch");
-                  }}
-                >
-                  {t("changeLibrary")}
-                </button>
+                <h2>{t("photoLibrary")}</h2>
+                {actions}
                 <button
                   title={t("reloadLibrary")}
                   onClick={() => void run({ action: "refresh" })}
@@ -294,24 +335,14 @@ export default function LibraryPanel({
                   <RefreshCw />
                 </button>
               </div>
-              <div className="albumHead">
-                <strong>{t("albumList")}</strong>
-                <button
-                  disabled={mode === "album"}
-                  onClick={() => newAlbum("")}
-                >
-                  <FolderPlus />
-                  {t("newAlbum")}
-                </button>
-                <small>{t("shareColumn")}</small>
-              </div>
-            </>
-          )}
-          {(!parent || mode === "library") && form}
-          {data.root && mode !== "switch" && mode !== "library" && (
-            <>
+              {mode === "new" && form}
               <div className="albumRows">
-                {!data.albums.length && <p>{t("emptyLibrary")}</p>}
+                <div className="albumHead">
+                  <strong>
+                    {t("albumList")} · {data.albums.length}
+                  </strong>
+                  <small>{t("shareColumn")}</small>
+                </div>
                 {tree(data.albums)}
               </div>
               <div className="lan">

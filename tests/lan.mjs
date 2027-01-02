@@ -55,11 +55,11 @@ try {
   worker.stdin.write(
     JSON.stringify({
       config: {
-        root,
+        roots: { r1: path, r2: join(root, "private") },
         shared: {
-          [album]: identity(path),
-          [album + "/同名"]: identity(join(path, "同名")),
-          ["private/同名"]: identity(join(root, "private", "同名")),
+          r1: identity(path),
+          "r1/同名": identity(join(path, "同名")),
+          "r2/同名": identity(join(root, "private", "同名")),
         },
       },
       language: "zh-CN",
@@ -75,6 +75,7 @@ try {
   await page.locator("summary .album").waitFor({ timeout: 4000 });
   assert.equal(await page.locator(".album").count(), 3);
   assert.ok(!(await page.locator("main").innerHTML()).includes("private"));
+  assert.ok((await page.locator("summary .album").innerText()).includes(album));
   const sub = page.locator("details ul .album");
   await sub.click();
   assert.equal(await page.locator("article span").innerText(), "child.ARW");

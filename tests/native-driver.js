@@ -27,21 +27,25 @@
     const invoke = (cmd, args) => window.__TAURI_INTERNALS__.invoke(cmd, args);
     const library = (request) => invoke("manage_library", { request });
     const path = await invoke("startup_folder");
-    await library({
-      action: "select",
-      path: path.slice(0, path.lastIndexOf("\\")),
+    const parentPath = path.slice(0, path.lastIndexOf("\\"));
+    const { albums } = await invoke("manage_library", {
+      request: { action: "add", paths: [parentPath, path, path] },
+      expanded: [],
     });
+    if (albums.length !== 2) throw Error("Multi-folder import failed");
+    const sampleKey = albums.find((a) => a.name === "Samples").relative;
+    const parentKey = albums.find((a) => a.relative !== sampleKey).relative;
     const state = await library({
       action: "share",
-      name: "Samples",
+      name: sampleKey,
       enabled: true,
     });
     if (!state.addresses[0]?.startsWith("http://127.0.0.1:") || !state.code)
       throw Error("LAN worker failed");
     if ((await library({ action: "stop" })).code)
       throw Error("LAN worker still active");
-    const samples = await invoke("browse_album", { relative: "Samples" });
-    const parent = await invoke("browse_album", { relative: "" });
+    const samples = await invoke("browse_album", { relative: sampleKey });
+    const parent = await invoke("browse_album", { relative: parentKey });
     if (!samples.photos.length || !parent.folders.includes("Samples"))
       throw Error("Album browsing failed");
     const dims = [...document.querySelectorAll(".frame img")]
