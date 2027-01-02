@@ -83,6 +83,7 @@ test("create a library, share one album, stop and open locally", async ({
   );
   await page.goto("/");
   const menu = page.getByRole("navigation");
+  await expect(menu.locator("[aria-current]")).toHaveCount(0);
   await menu.getByRole("button", { name: "展开菜单" }).click();
   await menu.getByRole("button", { name: "照片收藏" }).click();
   await expect(menu.getByRole("button", { name: "照片收藏" })).toHaveAttribute(
