@@ -91,12 +91,24 @@
       throw Error("Grid did not follow the gesture");
     await wait("second page", () => $(".tile")?.title === "DSC00010.JPG");
     await key("1");
+    await key(" ");
+    await wait(
+      "preview before deletion",
+      () => $(".viewer strong")?.textContent === "DSC00010.JPG",
+    );
     await key("Delete");
     await wait(
       "confirmation",
       () => document.querySelectorAll("dialog label b")[1]?.textContent === "2",
     );
     $("dialog .actions .danger").click();
+    await wait(
+      "preview after recycling",
+      () =>
+        $(".viewer strong")?.textContent === "DSC00011.JPG" &&
+        $(".pane img")?.naturalWidth > 0,
+    );
+    await key("Escape");
     await wait("recycling", () => $(".hole"));
     await report("passed");
   } catch (e) {

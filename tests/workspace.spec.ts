@@ -53,7 +53,7 @@ test.beforeEach(async ({ page }) => {
               : localStorage.getItem("saved");
           case "process":
             w.done = args.ids;
-            return { done: args.ids };
+            return w.processResult ?? { done: args.ids };
         }
       },
     };
@@ -155,6 +155,89 @@ test("keyboard review, mixed orientations, confirmation, stable paging and resto
     "false",
   );
   await expect(exif).toHaveCount(0);
+});
+
+test("deleting other photos keeps the current full-size photo and zoom", async ({
+  page,
+}) => {
+  await page.keyboard.press("1");
+  await page.keyboard.press("Space");
+  await page.keyboard.press("ArrowRight");
+  const title = page.locator(".viewer strong");
+  await expect(title).toHaveText("DSC1.JPG");
+  await page.getByText("100%").click();
+  await page.keyboard.press("Delete");
+  await page.getByText("确认移入回收站").click();
+  await expect(page.locator(".hole")).toHaveCount(1);
+  await expect(title).toHaveText("DSC1.JPG");
+  await expect(page.locator(".pane.zoom")).toBeVisible();
+  await expect(page.locator(".viewer .prev")).toBeDisabled();
+  await page.keyboard.press("ArrowRight");
+  await expect(title).toHaveText("DSC2.JPG");
+});
+
+test("deleting the current batch skips removed photos across pages and keeps the grid aligned", async ({
+  page,
+}) => {
+  for (const k of ["ArrowRight", "1", "2", "ArrowLeft", "9", "Space"])
+    await page.keyboard.press(k);
+  const title = page.locator(".viewer strong");
+  await expect(title).toHaveText("DSC8.JPG");
+  await page.keyboard.press("Delete");
+  await page.getByText("确认移入回收站").click();
+  await expect(title).toHaveText("DSC11.JPG");
+  await expect(page.locator(".pager b")).toHaveText("2 / 3");
+  await page.keyboard.press("ArrowLeft");
+  await expect(title).toHaveText("DSC7.JPG");
+  await page.keyboard.press("ArrowRight");
+  await expect(title).toHaveText("DSC11.JPG");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".hole")).toHaveCount(2);
+  await page.keyboard.press("Space");
+  await expect(title).toHaveText("DSC11.JPG");
+});
+
+test("deleting at the end of review falls back to the last survivor and closes only when empty", async ({
+  page,
+}) => {
+  await page.keyboard.press("End");
+  await page.keyboard.press("5");
+  await page.getByText("复核 1").click();
+  await page.keyboard.press("Space");
+  const title = page.locator(".viewer strong");
+  await expect(title).toHaveText("DSC22.JPG");
+  await page.keyboard.press("Delete");
+  await page.getByText("确认移入回收站").click();
+  await expect(title).toHaveText("DSC21.JPG");
+  await expect(page.locator(".viewer .next")).toBeDisabled();
+  await page.keyboard.press("Escape");
+  for (const k of [
+    "ControlOrMeta+a",
+    "ArrowLeft",
+    "ControlOrMeta+a",
+    "ArrowLeft",
+    "ControlOrMeta+a",
+    "Space",
+    "Delete",
+  ])
+    await page.keyboard.press(k);
+  await page.getByText("确认移入回收站").click();
+  await expect(page.locator(".viewer")).toHaveCount(0);
+  await expect(page.getByText("没有可预览的照片")).toBeVisible();
+});
+
+test("partial deletion advances only past confirmed removals", async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    (window as any).processResult = { done: ["0"], error: "fixture error" };
+  });
+  for (const k of ["2", "1", "Space", "Delete"]) await page.keyboard.press(k);
+  await page.getByText("确认移入回收站").click();
+  await expect(page.locator("dialog")).toContainText("fixture error");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".viewer strong")).toHaveText("DSC1.JPG");
+  await expect(page.locator(".viewer .danger")).toBeVisible();
 });
 
 test("wheel paging ignores inertia and pauses in the viewer", async ({

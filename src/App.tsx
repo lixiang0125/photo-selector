@@ -299,17 +299,17 @@ export default function App() {
       }
     },
   );
+  function showPhoto(photo: Photo, slot: number) {
+    setView(photo);
+    setPage(Math.floor(slot / pageSize));
+    focus.current = slot % pageSize;
+  }
   function step(n: number) {
     const p = viewerList[at + n];
-    if (p) {
-      setView(p);
-      const i = slots.indexOf(p);
-      setPage(Math.floor(i / 9));
-      focus.current = i % 9;
-    }
+    if (p) showPhoto(p, slots.indexOf(p));
   }
   async function submit() {
-    if (lock.current || !chosen.length) return;
+    if (lock.current || !album || !chosen.length) return;
     lock.current = true;
     setPanel(null);
     setBusy(safe ? t("movingReview") : t("movingTrash"));
@@ -322,11 +322,22 @@ export default function App() {
       setGone(removed);
       setMarked(new Set([...marked].filter((id) => !removed.has(id))));
       setHistory([]);
-      if (review) {
-        setReview(null);
-        setPage(savedPage.current);
+      if (result.done.length) {
+        if (review) setReview(null);
+        if (view) {
+          // Return from review in album order. Grid slots stay fixed after deletion.
+          const photos = album.photos;
+          const start = photos.indexOf(view);
+          let slot = start;
+          while (slot < photos.length && removed.has(photos[slot].id)) slot++;
+          if (slot === photos.length) {
+            slot = start - 1;
+            while (slot >= 0 && removed.has(photos[slot].id)) slot--;
+          }
+          if (slot >= 0) showPhoto(photos[slot], slot);
+          else setView(undefined);
+        } else if (review) setPage(savedPage.current);
       }
-      setView(undefined);
       if (result.error)
         fail(t("partial", { count: result.done.length, error: result.error }));
       else

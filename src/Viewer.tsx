@@ -54,24 +54,24 @@ export default function Viewer({
   const swipedTo = useRef<Photo | undefined>(undefined);
   const [frame, setFrame] = useState<{
     photo: Photo;
-    index: number;
     previous?: { photo: Photo; dimensions: [number, number] };
     direction: number;
-  }>({ photo, index, direction: 0 });
+  }>({ photo, direction: 0 });
   if (frame.photo !== photo) {
+    // Deletion can renumber the list or remove the outgoing image entirely.
+    const previousIndex = photos.indexOf(frame.photo);
     const returning = frame.previous?.photo === photo;
     setFrame({
       photo,
-      index,
       previous:
-        swipedTo.current === photo
+        previousIndex < 0 || swipedTo.current === photo
           ? undefined
           : dimensions
             ? { photo: frame.photo, dimensions }
             : returning
               ? undefined
               : frame.previous,
-      direction: Math.sign(index - frame.index),
+      direction: Math.sign(index - previousIndex),
     });
     setDimensions(returning ? frame.previous?.dimensions : undefined);
     setBad(false);
