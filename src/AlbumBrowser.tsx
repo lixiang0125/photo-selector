@@ -2,13 +2,14 @@ import { invoke } from "@tauri-apps/api/core";
 import {
   ArrowLeft,
   Check,
+  Eye,
   ListChecks,
   ChevronRight,
   Folder,
   RefreshCw,
   Share,
 } from "lucide-react";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { t } from "./i18n";
 import { Album, url } from "./images";
 import Viewer from "./Viewer";
@@ -42,6 +43,15 @@ export default function AlbumBrowser({
   const [revision, refresh] = useState(0);
   const [index, setIndex] = useState<number>();
   const [selection, setSelection] = useState<Set<number> | null>(null);
+  const selectedIds = useMemo(
+    () =>
+      selection && album
+        ? album.photos.filter((_, i) => selection.has(i)).map((p) => p.id)
+        : [],
+    [album, selection],
+  );
+  const lastPreview = useRef<number | undefined>(undefined);
+  const checked = index !== undefined && !!selection?.has(index);
   const anchor = useRef<number | undefined>(undefined);
   const top = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -64,20 +74,22 @@ export default function AlbumBrowser({
   }, [relative, revision]);
   const parts = relative.split("/");
   const count = album?.photos.length ?? 0;
+  function closePreview() {
+    lastPreview.current = index;
+    setIndex(undefined);
+    if (!selection?.size) cancelSelection();
+  }
   function cancelSelection() {
+    lastPreview.current = undefined;
     anchor.current = undefined;
     setSelection(null);
   }
   function selectAll() {
     setSelection(new Set(Array.from({ length: count }, (_, i) => i)));
   }
-  function pick(i: number, e: React.MouseEvent) {
-    if (!selection && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
-      setIndex(i);
-      return;
-    }
+  function togglePhoto(i: number, range = false) {
     const next = new Set(selection);
-    if (e.shiftKey && anchor.current !== undefined) {
+    if (range && anchor.current !== undefined) {
       for (
         let j = Math.min(anchor.current, i);
         j <= Math.max(anchor.current, i);
@@ -89,6 +101,7 @@ export default function AlbumBrowser({
       else next.add(i);
       anchor.current = i;
     }
+    lastPreview.current = i;
     setSelection(next);
   }
   useEffect(() => {
@@ -121,6 +134,10 @@ export default function AlbumBrowser({
             {t("shareSelected", { count: selection.size })}
           </strong>
           <div className="grow" />
+          <button onClick={() => setIndex(lastPreview.current ?? 0)}>
+            <Eye />
+            {t("previewAlbum")}
+          </button>
           <button
             onClick={() => {
               if (selection.size === count) {
@@ -131,12 +148,7 @@ export default function AlbumBrowser({
           >
             {t(selection.size === count ? "deselectPhotos" : "selectAllPhotos")}
           </button>
-          <SharePhotos
-            batch
-            ids={album.photos
-              .filter((_, i) => selection.has(i))
-              .map((p) => p.id)}
-          />
+          <SharePhotos mode="album" ids={selectedIds} />
         </div>
       ) : (
         <div className="browseBar">
@@ -213,7 +225,11 @@ export default function AlbumBrowser({
                 key={photo.id}
                 title={photo.name}
                 aria-pressed={selection?.has(i)}
-                onClick={(e) => pick(i, e)}
+                onClick={(e) => {
+                  if (selection || e.metaKey || e.ctrlKey || e.shiftKey)
+                    togglePhoto(i, e.shiftKey);
+                  else setIndex(i);
+                }}
               >
                 <img
                   loading="lazy"
@@ -238,12 +254,12 @@ export default function AlbumBrowser({
             <dialog
               className="collectionViewer"
               ref={openViewer}
-              onCancel={() => setIndex(undefined)}
+              onCancel={closePreview}
               onKeyDown={(e) => {
                 if (e.altKey || e.metaKey || e.ctrlKey) return;
                 if (e.key === "ArrowRight") step(1);
                 else if (e.key === "ArrowLeft") step(-1);
-                else if (e.key === " ") setIndex(undefined);
+                else if (e.key === " ") closePreview();
                 else if (e.key.toLowerCase() === "i" && !e.repeat) toggleExif();
                 else return;
                 e.preventDefault();
@@ -251,17 +267,34 @@ export default function AlbumBrowser({
             >
               <Viewer
                 toolbar={
-                  <SharePhotos
-                    key={album.photos[index].id}
-                    ids={[album.photos[index].id]}
-                  />
+                  <>
+                    <button
+                      className="previewPick"
+                      aria-pressed={checked}
+                      onClick={() => togglePhoto(index)}
+                    >
+                      <i className="photoCheck" aria-hidden="true">
+                        {checked && <Check />}
+                      </i>
+                      {t(checked ? "photoChecked" : "checkPhoto")}
+                    </button>
+                    <SharePhotos
+                      key={album.photos[index].id}
+                      ids={
+                        selectedIds.length
+                          ? selectedIds
+                          : [album.photos[index].id]
+                      }
+                      mode={selectedIds.length ? "previewBatch" : "single"}
+                    />
+                  </>
                 }
                 photo={album.photos[index]}
                 index={index}
                 photos={album.photos}
                 thumbnail={(p) => url(p.id, 640, cache)}
                 active
-                close={() => setIndex(undefined)}
+                close={closePreview}
                 step={step}
                 atStart={index === 0}
                 atEnd={index === count - 1}
@@ -283,10 +316,10 @@ function openViewer(el: HTMLDialogElement | null) {
 
 function SharePhotos({
   ids,
-  batch = false,
+  mode = "single",
 }: {
   ids: string[];
-  batch?: boolean;
+  mode?: "single" | "album" | "previewBatch";
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -318,13 +351,15 @@ function SharePhotos({
   return (
     <>
       <button
-        className={batch ? "primary" : undefined}
+        className={mode !== "single" ? "primary" : undefined}
         disabled={busy || !ids.length}
         title={t("shareOriginal")}
         onClick={(e) => void share(e.currentTarget)}
       >
         <Share />
-        {t("sharePhoto")}
+        {mode === "previewBatch"
+          ? t("shareChecked", { count: ids.length })
+          : t("sharePhoto")}
       </button>
       {error && (
         <span role="alert" className="shareError">

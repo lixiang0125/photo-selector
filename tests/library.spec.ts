@@ -211,7 +211,44 @@ test("add folders across drives, share one branch and browse in place", async ({
   await expect(page.getByRole("alert")).toHaveText("文件已变化");
   await page.keyboard.press("ArrowLeft");
   await expect(page.getByRole("alert")).toHaveCount(0);
+  const viewer = page.locator(".collectionViewer");
+  const pick = viewer.locator(".previewPick");
+  const swipe = async (delta: number, name: string) => {
+    await page.mouse.move(500, 320);
+    await page.mouse.down();
+    await page.mouse.move(500 + delta, 320, { steps: 6 });
+    await page.mouse.up();
+    await expect(viewer.locator("header strong")).toHaveText(name);
+    await expect(viewer.locator(".neighbor")).toHaveCount(0);
+  };
+  await pick.click();
+  await expect(pick).toHaveAttribute("aria-pressed", "true");
+  await swipe(300, "DSC00.JPG");
+  await expect(pick).toHaveAttribute("aria-pressed", "false");
+  await pick.click();
+  await swipe(-300, "DSC01.JPG");
+  await expect(pick).toHaveAttribute("aria-pressed", "true");
+  await swipe(-300, "DSC02.JPG");
+  await expect(pick).toHaveAttribute("aria-pressed", "false");
+  await viewer.getByRole("button", { name: "分享已选 · 2" }).click();
+  expect(await page.evaluate(() => (window as any).sharedPhoto.ids)).toEqual([
+    "0",
+    "1",
+  ]);
   await page.keyboard.press("Escape");
+  await expect(batch).toContainText("已选 2 张");
+  await expect(photos.nth(0)).toHaveAttribute("aria-pressed", "true");
+  await expect(photos.nth(1)).toHaveAttribute("aria-pressed", "true");
+  await photos.nth(4).click();
+  await batch.getByText("预览").click();
+  await expect(viewer.locator("header strong")).toHaveText("DSC04.JPG");
+  await expect(pick).toHaveAttribute("aria-pressed", "true");
+  await pick.click();
+  await expect(pick).toHaveAttribute("aria-pressed", "false");
+  await page.keyboard.press("Escape");
+  await expect(batch).toContainText("已选 2 张");
+  await expect(photos.nth(4)).toHaveAttribute("aria-pressed", "false");
+  await batch.getByText("取消", { exact: true }).click();
   await page.locator(".albumPath").getByText("旅行").click();
   await expect(page.locator(".browseFolders button")).toHaveText("夏天");
   await expect(page.locator(".browsePhotos button")).toHaveCount(0);
