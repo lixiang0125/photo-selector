@@ -27,7 +27,9 @@ export default function Viewer({
   atStart,
   showExif,
   toggleExif,
+  toolbar,
 }: {
+  toolbar?: React.ReactNode;
   photo: Photo;
   index: number;
   photos: Photo[];
@@ -148,6 +150,7 @@ export default function Viewer({
           {zoom ? <Maximize /> : <ZoomIn />}
           {zoom ? t("fit") : t("actual")}
         </button>
+        {toolbar}
         {toggle && (
           <button
             className={marked ? "danger" : "plain"}

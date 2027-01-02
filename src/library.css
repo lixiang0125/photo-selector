@@ -451,3 +451,20 @@ dialog.collectionViewer {
   border: none;
   border-radius: 0;
 }
+
+.collectionViewer header button {
+  flex: none;
+}
+.shareError {
+  position: fixed;
+  top: 74px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  background: #292b30;
+  color: #fff;
+  padding: 12px 18px;
+  border-radius: 8px;
+  box-shadow: 0 4px 16px #0006;
+  overflow-wrap: anywhere;
+}

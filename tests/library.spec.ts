@@ -28,6 +28,11 @@ test("add folders across drives, share one branch and browse in place", async ({
           w.opened = args;
           return { root: args.root, errors: [], orphan: 0, photos: [] };
         }
+        if (cmd === "share_photo") {
+          w.sharedPhoto = args;
+          if (args.id === "2") throw "文件已变化";
+          return;
+        }
         if (cmd === "photo_metadata") return { camera: "Test camera" };
         if (cmd === "browse_album") {
           const key = args.relative;
@@ -166,6 +171,17 @@ test("add folders across drives, share one branch and browse in place", async ({
   await expect(page.locator(".viewer kbd")).toHaveCount(0);
   await page.keyboard.press("ArrowRight");
   await expect(page.locator(".viewer header strong")).toHaveText("DSC01.JPG");
+  const share = page.getByRole("button", { name: "分享", exact: true });
+  await share.click();
+  const payload = await page.evaluate(() => (window as any).sharedPhoto);
+  expect(payload.id).toBe("1");
+  expect(payload.anchor).toHaveLength(4);
+  expect(payload.anchor.every((v: number) => v > 0 && v < 1)).toBe(true);
+  await page.keyboard.press("ArrowRight");
+  await share.click();
+  await expect(page.getByRole("alert")).toHaveText("文件已变化");
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.getByRole("alert")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await page.locator(".albumPath").getByText("旅行").click();
   await expect(page.locator(".browseFolders button")).toHaveText("夏天");

@@ -2291,6 +2291,7 @@ dependencies = [
  "kamadak-exif",
  "libc",
  "natord",
+ "objc2",
  "objc2-app-kit",
  "objc2-foundation",
  "percent-encoding",
@@ -2307,6 +2308,8 @@ dependencies = [
  "turbojpeg",
  "uuid",
  "walkdir",
+ "windows",
+ "windows-collections",
 ]
 
 [[package]]

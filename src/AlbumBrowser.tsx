@@ -1,5 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
-import { ArrowLeft, ChevronRight, Folder, RefreshCw } from "lucide-react";
+import {
+  ArrowLeft,
+  ChevronRight,
+  Folder,
+  RefreshCw,
+  Share,
+} from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { t } from "./i18n";
 import { Album, url } from "./images";
@@ -157,6 +163,12 @@ export default function AlbumBrowser({
               }}
             >
               <Viewer
+                toolbar={
+                  <SharePhoto
+                    key={album.photos[index].id}
+                    id={album.photos[index].id}
+                  />
+                }
                 photo={album.photos[index]}
                 index={index}
                 photos={album.photos}
@@ -180,4 +192,51 @@ function openViewer(el: HTMLDialogElement | null) {
   if (!el) return;
   el.showModal();
   return () => el.close();
+}
+
+function SharePhoto({ id }: { id: string }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (!error) return;
+    const timer = setTimeout(() => setError(""), 4000);
+    return () => clearTimeout(timer);
+  }, [error]);
+  async function share(button: HTMLButtonElement) {
+    const { left, top, width, height } = button.getBoundingClientRect();
+    setBusy(true);
+    setError("");
+    try {
+      await invoke("share_photo", {
+        id,
+        anchor: [
+          left / innerWidth,
+          top / innerHeight,
+          width / innerWidth,
+          height / innerHeight,
+        ],
+      });
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <button
+        disabled={busy}
+        title={t("shareOriginal")}
+        onClick={(e) => void share(e.currentTarget)}
+      >
+        <Share />
+        {t("sharePhoto")}
+      </button>
+      {error && (
+        <span role="alert" className="shareError">
+          {error}
+        </span>
+      )}
+    </>
+  );
 }

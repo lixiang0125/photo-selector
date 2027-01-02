@@ -12,6 +12,7 @@ mod actions;
 mod catalog;
 mod metadata;
 mod preview;
+mod share;
 #[tauri::command]
 async fn photo_metadata(app: AppHandle, id: String) -> Result<metadata::Metadata> {
     let file = app.state::<Library>().lookup(&id)?.jpg;
@@ -36,7 +37,7 @@ struct Library {
 }
 
 impl Library {
-    // Only preview and EXIF may read from the collection. Actions use catalog alone.
+    // Preview and EXIF can read either view. File actions use catalog alone.
     fn lookup(&self, id: &str) -> Result<catalog::Photo> {
         if let Ok(photo) = self.catalog.read().unwrap().get(id) {
             return Ok(photo.clone());
@@ -191,6 +192,7 @@ pub fn builder() -> tauri::Builder<tauri::Wry> {
             manage_library,
             library::browse_album,
             photo_metadata,
+            share::share_photo,
             set_language,
             startup_folder,
             open_folder,
